@@ -372,7 +372,7 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: c.yellow,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
             color: c.shadow.withValues(alpha: 0.22),
@@ -381,7 +381,7 @@ class _Header extends StatelessWidget {
         ],
       ),
       child: AppAvatar.user(
-        size: 72,
+        size: 58,
         pictureUrl: account?.avatarUrl,
         initials: name.isEmpty ? '' : name.substring(0, 1).toUpperCase(),
       ),
