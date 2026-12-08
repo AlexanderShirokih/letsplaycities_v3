@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/remote/model/lps_user.dart';
 import 'package:lets_play_cities/remote/model/social.dart';
 
@@ -10,31 +11,49 @@ sealed class ClientGameMessage extends Equatable {
   List<Object?> get props => [];
 }
 
+/// The one extra ability of protocol 1: the Route variant
+const routeFeature = 'route';
+
 /// First message of a connection
 class Hello extends ClientGameMessage {
   final int protocol;
   final String client;
   final String name;
 
-  const Hello({required this.protocol, required this.client, this.name = ''});
+  /// What the client can do beyond the classic game, e.g. [routeFeature]
+  final List<String> features;
+
+  const Hello({
+    required this.protocol,
+    required this.client,
+    this.name = '',
+    this.features = const [],
+  });
 
   @override
-  List<Object?> get props => [protocol, client, name];
+  List<Object?> get props => [protocol, client, name, features];
 }
 
-/// Enters the queue of random matching
+/// Enters the queue of random matching. A client that already waits in the
+/// queue of another variant moves to the queue of [variant].
 class Find extends ClientGameMessage {
-  const Find();
+  final GameVariant variant;
+
+  const Find({this.variant = GameVariant.classic});
+
+  @override
+  List<Object?> get props => [variant];
 }
 
-/// Invites a friend
+/// Invites a friend to a game of [variant]
 class Invite extends ClientGameMessage {
   final int userId;
+  final GameVariant variant;
 
-  const Invite(this.userId);
+  const Invite(this.userId, {this.variant = GameVariant.classic});
 
   @override
-  List<Object?> get props => [userId];
+  List<Object?> get props => [userId, variant];
 }
 
 /// Answers the invitation of [userId]
@@ -94,10 +113,54 @@ sealed class WaitingEvent {}
 class Welcome extends ServerGameMessage {
   final LpsUser user;
 
-  const Welcome(this.user);
+  /// What the server can do beyond the classic game; none for an old server
+  final List<String> features;
+
+  const Welcome(this.user, {this.features = const []});
 
   @override
-  List<Object?> get props => [user];
+  List<Object?> get props => [user, features];
+}
+
+/// A person who waits in a queue of another variant
+class WaitingPlayer extends Equatable {
+  final int id;
+  final String name;
+  final String? avatarHash;
+  final GameVariant variant;
+
+  const WaitingPlayer({
+    required this.id,
+    required this.name,
+    this.avatarHash,
+    required this.variant,
+  });
+
+  @override
+  List<Object?> get props => [id, name, avatarHash, variant];
+}
+
+/// The people who wait in the queues of other variants, in the order they
+/// joined; empty when nobody does. Only a client of the Route feature that
+/// waits gets it.
+class Waiting extends ServerGameMessage implements WaitingEvent {
+  final List<WaitingPlayer> players;
+
+  const Waiting(this.players);
+
+  @override
+  List<Object?> get props => [players];
+}
+
+/// The time of user [by] ran out: the move passes on without a city. Only in
+/// a game of Route.
+class SkipMsg extends ServerGameMessage {
+  final int by;
+
+  const SkipMsg(this.by);
+
+  @override
+  List<Object?> get props => [by];
 }
 
 /// The client waits in the queue
@@ -113,7 +176,10 @@ enum InviteStatusKind {
   offline,
   notFriends,
   blocked,
-  expired;
+  expired,
+
+  /// The invited friend has an app without Route
+  outdated;
 
   /// Returns the status the protocol names [wire]. Throws [FormatException]
   /// for an unknown name.
@@ -158,15 +224,31 @@ class Match extends ServerGameMessage implements WaitingEvent {
   final bool youStart;
   final int moveTimeSec;
 
+  /// The rules of the game
+  final GameVariant variant;
+
+  /// How many moves each player has in a game of Route, `null` in the
+  /// classic game
+  final int? movesPerPlayer;
+
   const Match({
     required this.gameId,
     required this.opponent,
     required this.youStart,
     required this.moveTimeSec,
+    this.variant = GameVariant.classic,
+    this.movesPerPlayer,
   });
 
   @override
-  List<Object?> get props => [gameId, opponent, youStart, moveTimeSec];
+  List<Object?> get props => [
+    gameId,
+    opponent,
+    youStart,
+    moveTimeSec,
+    variant,
+    movesPerPlayer,
+  ];
 }
 
 /// Verdict of the server on a move
@@ -191,10 +273,14 @@ class WordResultMsg extends ServerGameMessage {
   final String text;
   final WordStatus status;
 
-  const WordResultMsg(this.by, this.text, this.status);
+  /// Kilometres the accepted city brought in a game of Route, `null`
+  /// otherwise
+  final int? km;
+
+  const WordResultMsg(this.by, this.text, this.status, {this.km});
 
   @override
-  List<Object?> get props => [by, text, status];
+  List<Object?> get props => [by, text, status, km];
 }
 
 /// A chat message from user [by]
@@ -212,7 +298,10 @@ class ChatIn extends ServerGameMessage {
 enum GameOverReason {
   timeout,
   opponentLeft,
-  surrender;
+  surrender,
+
+  /// Every player made the moves of a game of Route
+  routeCompleted;
 
   /// Returns the reason the protocol names [wire]. Throws [FormatException]
   /// for an unknown name.
@@ -222,22 +311,27 @@ enum GameOverReason {
   );
 }
 
-/// The game has ended; [loser] is the id of the user that lost
+/// The game has ended; [loser] is the id of the user that lost, 0 for a draw
+/// of Route
 class GameOver extends ServerGameMessage {
   final GameOverReason reason;
   final int loser;
   final int words;
   final int durationSec;
 
+  /// Kilometres by user id in a game of Route, `null` in the classic game
+  final Map<int, int>? km;
+
   const GameOver({
     required this.reason,
     required this.loser,
     required this.words,
     required this.durationSec,
+    this.km,
   });
 
   @override
-  List<Object?> get props => [reason, loser, words, durationSec];
+  List<Object?> get props => [reason, loser, words, durationSec, km];
 }
 
 /// The server rejected a message: `bad_message`, `hello_required`,

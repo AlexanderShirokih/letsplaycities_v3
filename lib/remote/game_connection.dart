@@ -61,6 +61,9 @@ class GameConnection {
   bool _welcomed = false;
   Timer? _welcomeTimer;
 
+  /// What the server said it can do in its `welcome`
+  List<String> _serverFeatures = const [];
+
   /// `error` message received before the `welcome`
   ProtocolError? _rejection;
 
@@ -116,6 +119,13 @@ class GameConnection {
 
   /// `true` between the `welcome` and the end of the socket
   bool get isConnected => _welcomed;
+
+  /// What the server of the open socket can do beyond the classic game; none
+  /// for an old server or without a socket
+  List<String> get serverFeatures => _serverFeatures;
+
+  /// `true` when the server of the open socket hosts games of Route
+  bool get serverHasRoute => _serverFeatures.contains(routeFeature);
 
   /// Opens the socket and says `hello` unless that is already done. Returns
   /// the user that the server welcomed; the answer is kept for the life of
@@ -177,6 +187,7 @@ class GameConnection {
               protocol: protocolVersion,
               client: _clientName,
               name: _playerName(),
+              features: const [routeFeature],
             ),
           ),
         );
@@ -195,6 +206,7 @@ class GameConnection {
         }
         if (message is Welcome && !completer.isCompleted) {
           _welcomed = true;
+          _serverFeatures = message.features;
           _welcomeTimer?.cancel();
           completer.complete(message.user);
         }
@@ -241,6 +253,7 @@ class GameConnection {
     _connector = null;
     _subscription = null;
     _welcomed = false;
+    _serverFeatures = const [];
     _rejection = null;
     _welcomeTimer?.cancel();
     unawaited(() async {
@@ -272,6 +285,7 @@ class GameConnection {
     _connector = null;
     _subscription = null;
     _welcomed = false;
+    _serverFeatures = const [];
     _welcomeTimer?.cancel();
 
     if (completer != null && !completer.isCompleted) {

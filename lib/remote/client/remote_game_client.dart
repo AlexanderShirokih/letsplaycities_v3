@@ -283,6 +283,7 @@ class RemoteGame {
           OnMoveFinished(switch (reason) {
             GameOverReason.timeout => MoveFinishType.timeout,
             GameOverReason.surrender => MoveFinishType.surrender,
+            GameOverReason.routeCompleted => MoveFinishType.routeCompleted,
             // Only the connection that another device ousted hears that its
             // own user left
             GameOverReason.opponentLeft when loser == _me =>

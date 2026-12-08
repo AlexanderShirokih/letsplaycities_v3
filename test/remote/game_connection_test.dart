@@ -92,11 +92,53 @@ void main() {
     expect(connectors.single.sent, hasLength(1));
     expect(
       _codec.decodeClient(connectors.single.sent.single),
-      const Hello(protocol: 1, client: 'lps-flutter/3.1.0', name: 'Мария'),
+      const Hello(
+        protocol: 1,
+        client: 'lps-flutter/3.1.0',
+        name: 'Мария',
+        features: ['route'],
+      ),
     );
     expect(users.first.id, 7);
     expect(third, same(users.first));
     expect(connection.isConnected, isTrue);
+  });
+
+  test('keeps the features of the welcome until the socket ends', () async {
+    await connection.ensureConnected();
+    expect(connection.serverFeatures, isEmpty);
+    expect(connection.serverHasRoute, isFalse);
+    await connection.close();
+
+    connectors.clear();
+    connection = GameConnection(
+      url: 'wss://test/v1/game',
+      headers: () async => const {},
+      clientName: 'c',
+      playerName: () => name,
+      connectorFactory: (url, headers) {
+        final connector = _FakeConnector(url, headers)..autoWelcome = false;
+        connectors.add(connector);
+
+        return connector;
+      },
+    );
+    final ready = connection.ensureConnected();
+    await pumpEventQueue();
+    connectors.single.controller.add(
+      SocketMessage(
+        SocketMessageType.data,
+        '{"type":"welcome","user":{"id":7,"name":"Мария","avatarHash":null,'
+        '"provider":"native","lastSeenAt":1},"features":["route"]}',
+      ),
+    );
+    await ready;
+
+    expect(connection.serverFeatures, ['route']);
+    expect(connection.serverHasRoute, isTrue);
+
+    await connection.close();
+    expect(connection.serverHasRoute, isFalse);
   });
 
   test('forwards server messages and sends client ones', () async {

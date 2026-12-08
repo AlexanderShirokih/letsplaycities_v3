@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/remote/model/lps_user.dart';
 import 'package:lets_play_cities/remote/model/social.dart';
 import 'package:lets_play_cities/remote/protocol/game_messages.dart';
@@ -46,9 +47,14 @@ class GameMessageCodec {
           'protocol': message.protocol,
           'client': message.client,
           'name': message.name,
+          if (message.features.isNotEmpty) 'features': message.features,
         },
-        Find() => {'type': 'find'},
-        Invite() => {'type': 'invite', 'userId': message.userId},
+        Find() => {'type': 'find', ..._variantJson(message.variant)},
+        Invite() => {
+          'type': 'invite',
+          'userId': message.userId,
+          ..._variantJson(message.variant),
+        },
         InviteReply() => {
           'type': 'inviteReply',
           'userId': message.userId,
@@ -66,9 +72,15 @@ class GameMessageCodec {
           protocol: json['protocol'] as int,
           client: json['client'] as String,
           name: json['name'] as String? ?? '',
+          features: _featuresFromJson(json),
         ),
-        'find' => const Find(),
-        'invite' => Invite(json['userId'] as int),
+        'find' => Find(
+          variant: GameVariant.fromWire(json['variant'] as String?),
+        ),
+        'invite' => Invite(
+          json['userId'] as int,
+          variant: GameVariant.fromWire(json['variant'] as String?),
+        ),
         'inviteReply' => InviteReply(
           json['userId'] as int,
           accept: json['accept'] as bool,
@@ -82,7 +94,24 @@ class GameMessageCodec {
 
   Map<String, Object?> _serverToJson(ServerGameMessage message) =>
       switch (message) {
-        Welcome() => {'type': 'welcome', 'user': message.user.toJson()},
+        Welcome() => {
+          'type': 'welcome',
+          'user': message.user.toJson(),
+          if (message.features.isNotEmpty) 'features': message.features,
+        },
+        Waiting() => {
+          'type': 'waiting',
+          'players': [
+            for (final player in message.players)
+              {
+                'id': player.id,
+                'name': player.name,
+                'avatarHash': player.avatarHash,
+                'variant': player.variant.name,
+              },
+          ],
+        },
+        SkipMsg() => {'type': 'skip', 'by': message.by},
         Queued() => {'type': 'queued'},
         InviteStatus() => {
           'type': 'inviteStatus',
@@ -100,12 +129,17 @@ class GameMessageCodec {
           },
           'youStart': message.youStart,
           'moveTimeSec': message.moveTimeSec,
+          if (message.variant != GameVariant.classic)
+            'variant': message.variant.name,
+          if (message.movesPerPlayer != null)
+            'movesPerPlayer': message.movesPerPlayer,
         },
         WordResultMsg() => {
           'type': 'word',
           'by': message.by,
           'text': message.text,
           'status': message.status.name,
+          if (message.km != null) 'km': message.km,
         },
         ChatIn() => {'type': 'chat', 'by': message.by, 'text': message.text},
         GameOver() => {
@@ -114,6 +148,11 @@ class GameMessageCodec {
           'loser': message.loser,
           'words': message.words,
           'durationSec': message.durationSec,
+          if (message.km != null)
+            'km': {
+              for (final entry in message.km!.entries)
+                '${entry.key}': entry.value,
+            },
         },
         ProtocolError() => {'type': 'error', 'code': message.code},
       };
@@ -122,7 +161,13 @@ class GameMessageCodec {
       switch (type) {
         'welcome' => Welcome(
           LpsUser.fromJson(json['user'] as Map<String, dynamic>),
+          features: _featuresFromJson(json),
         ),
+        'waiting' => Waiting([
+          for (final player in json['players'] as List<dynamic>)
+            _waitingPlayerFromJson(player as Map<String, dynamic>),
+        ]),
+        'skip' => SkipMsg(json['by'] as int),
         'queued' => const Queued(),
         'inviteStatus' => InviteStatus(
           json['userId'] as int,
@@ -133,6 +178,7 @@ class GameMessageCodec {
           json['by'] as int,
           json['text'] as String,
           WordStatus.fromWire(json['status'] as String),
+          km: json['km'] as int?,
         ),
         'chat' => ChatIn(json['by'] as int, json['text'] as String),
         'gameOver' => GameOver(
@@ -140,6 +186,7 @@ class GameMessageCodec {
           loser: json['loser'] as int,
           words: json['words'] as int,
           durationSec: json['durationSec'] as int,
+          km: _kmFromJson(json['km']),
         ),
         'error' => ProtocolError(json['code'] as String),
         _ => throw FormatException('Unknown server message "$type"'),
@@ -159,6 +206,36 @@ class GameMessageCodec {
       ),
       youStart: json['youStart'] as bool,
       moveTimeSec: json['moveTimeSec'] as int,
+      variant: GameVariant.fromWire(json['variant'] as String?),
+      movesPerPlayer: json['movesPerPlayer'] as int?,
     );
   }
+
+  /// The `variant` field; nothing for the classic game, as an old peer
+  /// expects
+  static Map<String, Object?> _variantJson(GameVariant variant) =>
+      variant == GameVariant.classic ? const {} : {'variant': variant.name};
+
+  static List<String> _featuresFromJson(Map<String, dynamic> json) => [
+    for (final feature in json['features'] as List<dynamic>? ?? const [])
+      feature as String,
+  ];
+
+  static WaitingPlayer _waitingPlayerFromJson(Map<String, dynamic> json) {
+    final hash = json['avatarHash'] as String?;
+
+    return WaitingPlayer(
+      id: json['id'] as int,
+      name: json['name'] as String,
+      avatarHash: hash == null || hash.isEmpty ? null : hash,
+      variant: GameVariant.fromWire(json['variant'] as String?),
+    );
+  }
+
+  static Map<int, int>? _kmFromJson(Object? json) => json == null
+      ? null
+      : {
+          for (final entry in (json as Map<String, dynamic>).entries)
+            int.parse(entry.key): entry.value as int,
+        };
 }

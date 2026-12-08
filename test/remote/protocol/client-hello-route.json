@@ -1,0 +1,7 @@
+{
+  "type": "hello",
+  "protocol": 1,
+  "client": "lps-flutter/3.3.0",
+  "name": "Александр",
+  "features": ["route"]
+}

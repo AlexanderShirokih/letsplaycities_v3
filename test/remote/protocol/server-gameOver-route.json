@@ -1,0 +1,11 @@
+{
+  "type": "gameOver",
+  "reason": "routeCompleted",
+  "loser": 12408,
+  "words": 26,
+  "durationSec": 1204,
+  "km": {
+    "12408": 9120,
+    "14397": 11350
+  }
+}

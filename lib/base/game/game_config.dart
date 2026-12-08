@@ -1,17 +1,11 @@
 import 'package:lets_play_cities/base/game/game_mode.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/game/handlers.dart';
 import 'package:lets_play_cities/base/game/management.dart';
 import 'package:lets_play_cities/base/game/player/users_list.dart';
 import 'package:lets_play_cities/base/game_session.dart';
 
-/// The rules a game is played by
-enum GameVariant {
-  /// The classic game of cities
-  classic,
-
-  /// The route: the players go from city to city and count the kilometres
-  route,
-}
+export 'package:lets_play_cities/base/game/game_variant.dart';
 
 /// Configuration class to used start the game
 class GameConfig {

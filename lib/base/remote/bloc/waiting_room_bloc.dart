@@ -229,6 +229,8 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
       case protocol.Match():
         // Handled as soon as it arrives, see [_listen]
         break;
+      case protocol.Waiting():
+        break;
     }
   }
 
@@ -254,6 +256,7 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
         protocol.Match(:final opponent) =>
           opponentId != null && opponent.id != opponentId,
         protocol.ProtocolError() => false,
+        protocol.Waiting() => false,
       };
       if (earlier) {
         // E.g. a match of the queue that crossed the cancel before an

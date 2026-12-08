@@ -17,6 +17,13 @@ class FakeGameConnection implements GameConnection {
   /// The user the server welcomes
   LpsUser user;
 
+  /// What the server says it can do
+  @override
+  List<String> serverFeatures = const [];
+
+  @override
+  bool get serverHasRoute => serverFeatures.contains(routeFeature);
+
   /// Calls of [ensureConnected]
   int connects = 0;
 

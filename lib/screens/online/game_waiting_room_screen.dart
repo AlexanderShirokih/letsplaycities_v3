@@ -357,7 +357,7 @@ class WaitingRoomCard extends StatelessWidget {
       InviteStatusKind.offline => results.offline,
       InviteStatusKind.notFriends => results.notFriends,
       InviteStatusKind.blocked => results.blocked,
-      InviteStatusKind.expired => results.expired,
+      InviteStatusKind.expired || InviteStatusKind.outdated => results.expired,
     };
   }
 }
