@@ -82,6 +82,9 @@ class _ServerChannel extends AbstractEventChannel {
   /// When `true`, the ends of the game stay in the channel and never come out
   bool holdFinishes = false;
 
+  /// When `true`, the server turns every word down
+  bool rejectWords = false;
+
   @override
   Stream<GameEvent> sendEvent(GameEvent event) {
     if (event is LeaveRequested) {
@@ -94,6 +97,10 @@ class _ServerChannel extends AbstractEventChannel {
         event is OnMoveFinished &&
         event.endType != MoveFinishType.completed) {
       return StreamController<GameEvent>().stream;
+    }
+
+    if (rejectWords && event is RawWordEvent) {
+      return Stream.value(AlreadyUsed(event.word));
     }
 
     return Stream.value(
@@ -544,6 +551,25 @@ void main() {
 
         expect(finishes, hasLength(1));
         expect(result!.matchResult, MatchResult.lose);
+      });
+    });
+
+    test('a rejected word does not delay the end of the game', () {
+      fakeAsync((async) {
+        final game = _ServerGame(timeLimit: 0);
+        game.channel.rejectWords = true;
+        GameResult? result;
+        game.session.runMoves().then((value) => result = value);
+        async.elapse(const Duration(milliseconds: 200));
+
+        game.session.deliverUserInput('москва');
+        async.flushMicrotasks();
+        game.server.add(
+          OnMoveFinished(MoveFinishType.surrender, game.opponent),
+        );
+        async.elapse(const Duration(seconds: 1));
+
+        expect(result, isNotNull);
       });
     });
 

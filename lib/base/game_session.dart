@@ -189,7 +189,9 @@ class GameSession {
   /// Every move of the server is applied and the running move has not
   /// begun a check yet
   bool get _isSettled =>
-      _pendingSkips.isEmpty && !_skipInFlight && _wordInCheck == null;
+      _pendingSkips.isEmpty &&
+      !_skipInFlight &&
+      (_wordInCheck?.isCompleted ?? true);
 
   /// A skip was taken by its move, which has not ended yet
   bool _skipInFlight = false;
@@ -463,6 +465,7 @@ class GameSession {
         }
       } finally {
         if (!check.isCompleted) check.complete(false);
+        _wakeSettleWaiters();
       }
     }
   }
