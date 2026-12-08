@@ -78,7 +78,7 @@ class _GameResultsScreenState extends State<GameResultsScreen> {
                         ResultMetrics(_summary),
                       ],
                       ..._buildCombos(context, t),
-                      ..._buildRemoteOpponents(context, t),
+                      ResultRemoteOpponents(_gameConfig, _gameResult.owner),
                       const SizedBox(height: 16),
                       const Spacer(),
                       _buildButtons(context, t),
@@ -183,58 +183,6 @@ class _GameResultsScreenState extends State<GameResultsScreen> {
     yield ResultCombos(best);
   }
 
-  Iterable<Widget> _buildRemoteOpponents(
-    BuildContext context,
-    Translations t,
-  ) sync* {
-    if (_gameConfig.gameMode != GameMode.network) return;
-
-    final opponents = _getRemoteOpponents().toList();
-
-    if (opponents.isEmpty) return;
-
-    final c = AppColors.of(context);
-
-    yield const SizedBox(height: 16);
-    yield Text(
-      t.gameResults.youPlayedWith,
-      style: AppText.section.copyWith(color: c.ink),
-    );
-
-    for (final opp in opponents) {
-      yield const SizedBox(height: 8);
-      yield GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => OnlineProfileViewStandalone(
-              (opp.accountInfo as AdvancedAccountInfo).userId,
-            ),
-          ),
-        ),
-        child: AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            children: [
-              buildAppAvatarForUser(opp, size: 32),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  opp.accountInfo.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.body.copyWith(fontSize: 15, color: c.ink),
-                ),
-              ),
-              const SizedBox(width: 10),
-              AppIcon(AppGlyph.more, size: 20, color: c.inkSoft),
-            ],
-          ),
-        ),
-      );
-    }
-  }
-
   Widget _buildButtons(BuildContext context, Translations t) {
     final canShare = _gameResult.hasScore && _gameResult.owner.score > 0;
 
@@ -246,14 +194,7 @@ class _GameResultsScreenState extends State<GameResultsScreen> {
           icon: AppGlyph.replay,
           size: AppButtonSize.large,
           expand: true,
-          onPressed: () => _gameConfig.gameMode.isLocal
-              ? Navigator.pushReplacement(context, replayRoute(_gameConfig))
-              : (_gameConfig.gameMode == GameMode.multiplayer
-                    ? Navigator.popUntil(
-                        context,
-                        (route) => route.settings.name == 'multiplayer',
-                      )
-                    : Navigator.pop(context)),
+          onPressed: () => playAgain(context, _gameConfig),
         ),
         const SizedBox(height: 10),
         Row(
@@ -317,12 +258,88 @@ class _GameResultsScreenState extends State<GameResultsScreen> {
 
     await Share.image(path, text);
   }
+}
 
-  Iterable<RemotePlayer> _getRemoteOpponents() {
-    return _gameConfig.usersListOverride?.all
-            .where((user) => user != _gameResult.owner && user is RemotePlayer)
-            .cast<RemotePlayer>() ??
-        <RemotePlayer>[];
+/// Starts the next game of the finished one: a local game begins at once, a
+/// network one goes back to where the opponent is picked
+void playAgain(BuildContext context, GameConfig config) {
+  if (config.gameMode.isLocal) {
+    Navigator.pushReplacement(context, replayRoute(config));
+  } else if (config.gameMode == GameMode.multiplayer) {
+    Navigator.popUntil(
+      context,
+      (route) => route.settings.name == 'multiplayer',
+    );
+  } else {
+    Navigator.pop(context);
+  }
+}
+
+/// The opponents of an online game under «Вы играли с»: a tap opens the
+/// profile. Empty when there is none, also in every other mode.
+class ResultRemoteOpponents extends StatelessWidget {
+  final GameConfig config;
+
+  final User owner;
+
+  const ResultRemoteOpponents(this.config, this.owner, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (config.gameMode != GameMode.network) return const SizedBox.shrink();
+
+    final opponents = (config.usersListOverride?.all ?? const <User>[])
+        .where((user) => user != owner && user is RemotePlayer)
+        .cast<RemotePlayer>()
+        .where((user) => user.accountInfo is AdvancedAccountInfo)
+        .toList();
+
+    if (opponents.isEmpty) return const SizedBox.shrink();
+
+    final c = AppColors.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        Text(
+          context.t.gameResults.youPlayedWith,
+          style: AppText.section.copyWith(color: c.ink),
+        ),
+        for (final opp in opponents) ...[
+          const SizedBox(height: 8),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => OnlineProfileViewStandalone(
+                  (opp.accountInfo as AdvancedAccountInfo).userId,
+                ),
+              ),
+            ),
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  buildAppAvatarForUser(opp, size: 32),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      opp.accountInfo.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.body.copyWith(fontSize: 15, color: c.ink),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  AppIcon(AppGlyph.more, size: 20, color: c.inkSoft),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 

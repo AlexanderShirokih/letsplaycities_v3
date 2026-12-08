@@ -82,6 +82,7 @@ class _RouteResultsScreenState extends State<RouteResultsScreen> {
                     _buildMap(context, t, accepted),
                     const SizedBox(height: 14),
                     _buildMetrics(context, t, accepted),
+                    ResultRemoteOpponents(config, result.owner),
                     const SizedBox(height: 16),
                     const Spacer(),
                     _buildButtons(context, t, accepted.isNotEmpty),
@@ -338,8 +339,7 @@ class _RouteResultsScreenState extends State<RouteResultsScreen> {
           icon: AppGlyph.replay,
           size: AppButtonSize.large,
           expand: true,
-          onPressed: () =>
-              Navigator.pushReplacement(context, replayRoute(config)),
+          onPressed: () => playAgain(context, config),
         ),
         const SizedBox(height: 10),
         Row(

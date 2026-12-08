@@ -15,6 +15,10 @@ import 'package:lets_play_cities/base/game/rules/route_leg.dart';
 import 'package:lets_play_cities/base/geo/geo_point.dart';
 import 'package:lets_play_cities/base/geo/world_outline.dart';
 import 'package:lets_play_cities/base/preferences.dart';
+import 'package:lets_play_cities/base/game/player/users_list.dart';
+import 'package:lets_play_cities/remote/account.dart';
+import 'package:lets_play_cities/remote/client/remote_game_client.dart';
+import 'package:lets_play_cities/remote/remote_player.dart';
 import 'package:lets_play_cities/base/users.dart';
 import 'package:lets_play_cities/i18n/strings.g.dart';
 import 'package:lets_play_cities/screens/game/hotseat_setup_screen.dart';
@@ -23,6 +27,8 @@ import 'package:lets_play_cities/screens/game_results/route_results_screen.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../i18n/translations_harness.dart';
+
+class _FakeRemoteGame extends Fake implements RemoteGame {}
 
 class _TestUser extends User {
   _TestUser(String name)
@@ -238,6 +244,62 @@ void main() {
     pending.complete();
     await tester.pump();
   });
+
+  testWidgets(
+    'an online game plays again by going back and lists the opponent',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final remote = RemotePlayer(
+        AdvancedAccountInfo(userId: 7, name: 'Борис', canReceiveMessages: true),
+        _FakeRemoteGame(),
+      );
+      final result = GameResult(
+        owner: alice,
+        opponent: remote,
+        matchResult: MatchResult.win,
+        finishType: MoveFinishType.routeCompleted,
+        hasScore: false,
+        finishRequester: alice,
+        summary: GameSummary.empty,
+        route: state(legs),
+      );
+      final config = GameConfig(
+        gameMode: GameMode.network,
+        usersListOverride: UsersList([alice, remote]),
+      );
+
+      await tester.pumpWidget(
+        withTranslations(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        RouteResultsScreen(result, config, world: world),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(t.gameResults.youPlayedWith), findsOneWidget);
+      expect(find.text('Борис'), findsWidgets);
+
+      await tester.tap(find.text(t.gameResults.playAgain));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RouteResultsScreen), findsNothing);
+    },
+  );
 
   testWidgets('a failed share is told about', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 760));
