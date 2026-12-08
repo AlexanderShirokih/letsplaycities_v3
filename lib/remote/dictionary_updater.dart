@@ -87,12 +87,28 @@ class DictionaryUpdater {
       if (joined.listeners.isNotEmpty) return;
 
       if (_running == joined) _running = null;
-      await joined.source?.cancel();
+
+      // A generator stops, and deletes its leftovers, only after the
+      // cancel: an update that begins before would lose its file.
+      final stopping = joined.source?.cancel() ?? Future<void>.value();
+      final previous = _stopping;
+      final stopped = _stopping = Future.wait([stopping, ?previous])
+          .then((_) {});
+      try {
+        await stopped;
+      } finally {
+        if (identical(_stopping, stopped)) _stopping = null;
+      }
     };
   });
 
+  /// The cancelled updates that have not stopped yet
+  static Future<void>? _stopping;
+
   Stream<int> _fetchUpdates(DateTime checkTime) async* {
     yield -1; // Begin fetching updates
+
+    await _stopping;
 
     final currentVersion = await DictionaryFactory.latestVersion();
     final latest = await _fetchLatestPack().timeout(

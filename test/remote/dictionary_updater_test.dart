@@ -423,6 +423,75 @@ void main() {
     });
 
     test(
+      'one listener cancels while another takes the update to 100',
+      () async {
+        serve(embeddedVersion + 2, next);
+
+        final first = checkForUpdates().listen(null);
+        final second = checkForUpdates().toList();
+        await pumpEventQueue();
+        await first.cancel();
+        final progress = await second;
+
+        expect(progress.last, 100);
+        expect(await installedVersion(), embeddedVersion + 2);
+        expect(supportDir.listSync(), hasLength(1));
+      },
+    );
+
+    test('a check after every listener cancelled makes a new update', () async {
+      serve(embeddedVersion + 2, next);
+
+      final written = Completer<void>();
+      final subscription = checkForUpdates().listen((percent) {
+        if (percent > 0 && !written.isCompleted) written.complete();
+      });
+      await written.future;
+      await subscription.cancel();
+      expect(File('${installed().path}.download').existsSync(), isFalse);
+
+      prefs.lastDictionaryCheckDate = DateTime.fromMillisecondsSinceEpoch(0);
+      final progress = await runUpdate();
+
+      expect(progress.last, 100);
+      expect(await installedVersion(), embeddedVersion + 2);
+    });
+
+    test(
+      'a download that starts while the cancelled one stops stays',
+      () async {
+        final half = next.length ~/ 2;
+        final gate = Completer<void>();
+        var downloads = 0;
+        Stream<Uint8List> body() async* {
+          if (++downloads == 1) {
+            yield Uint8List.fromList(next.sublist(0, half));
+            await gate.future;
+            yield Uint8List.fromList(next.sublist(half));
+            await Completer<void>().future;
+          } else {
+            yield Uint8List.fromList(next);
+          }
+        }
+
+        serve(embeddedVersion + 2, next, body: () => ResponseBody(body(), 200));
+
+        final subscription = checkForUpdates().listen(null);
+        await _waitForLength(File('${installed().path}.download'), half);
+        final cancelled = subscription.cancel();
+        prefs.lastDictionaryCheckDate = DateTime.fromMillisecondsSinceEpoch(0);
+        final second = runUpdate();
+        await pumpEventQueue();
+        gate.complete();
+        await cancelled.timeout(const Duration(seconds: 5));
+        final progress = await second.timeout(const Duration(seconds: 5));
+
+        expect(progress.last, 100);
+        expect(await installedVersion(), embeddedVersion + 2);
+      },
+    );
+
+    test(
       'the update of unknown size is cancelled during the download',
       () async {
         final half = next.length ~/ 2;
