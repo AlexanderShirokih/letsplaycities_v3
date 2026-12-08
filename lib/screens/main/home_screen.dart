@@ -9,6 +9,7 @@ import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/i18n/strings.g.dart';
 import 'package:lets_play_cities/remote/auth.dart';
 import 'package:lets_play_cities/screens/common/design/design.dart';
+import 'package:lets_play_cities/screens/common/variant_switch.dart';
 import 'package:lets_play_cities/screens/game/game_screen.dart';
 import 'package:lets_play_cities/screens/game/hotseat_setup_screen.dart';
 import 'package:lets_play_cities/screens/main/home_art.dart';
@@ -97,10 +98,6 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _variant = variant);
   }
 
-  /// Network games are classic only for now, whichever variant is picked
-  String? _networkCaption(Translations t) =>
-      _variant == GameVariant.route ? t.route.classicOnly : null;
-
   @override
   Widget build(BuildContext context) {
     final a = widget.actions ?? HomeActions.navigation(context);
@@ -177,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 18),
-              _VariantSwitch(selected: _variant, onChanged: _pickVariant),
+              VariantSwitch(selected: _variant, onChanged: _pickVariant),
               const SizedBox(height: 14),
               _ComputerCard(onPlay: a.playVsComputer),
               const SizedBox(height: 14),
@@ -205,7 +202,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: c.sky,
                               art: HomeArt.wifi,
                               label: t.home.wifi,
-                              caption: _networkCaption(t),
                               onTap: a.playWifi,
                             ),
                           ),
@@ -215,7 +211,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: c.yellow,
                               art: HomeArt.online,
                               label: t.home.online,
-                              caption: _networkCaption(t),
                               onTap: a.playOnline,
                             ),
                           ),
@@ -234,115 +229,6 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 /// Avatar of the signed-in account, or the initial of [fallbackName]
-/// «Классика | Маршрут» with a hint about the picked variant, as in the Home design
-class _VariantSwitch extends StatelessWidget {
-  final GameVariant selected;
-  final ValueChanged<GameVariant> onChanged;
-
-  const _VariantSwitch({required this.selected, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.t;
-    final c = AppColors.of(context);
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 12),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: c.edge, offset: const Offset(0, 3))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              _variantButton(
-                c,
-                GameVariant.classic,
-                AppGlyph.classic,
-                t.route.variantClassic,
-              ),
-              const SizedBox(width: 6),
-              _variantButton(
-                c,
-                GameVariant.route,
-                AppGlyph.route,
-                t.route.variantRoute,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                selected == GameVariant.classic
-                    ? t.route.hintClassic
-                    : t.route.hintRoute,
-                textAlign: TextAlign.center,
-                style: AppText.bodyRegular.copyWith(
-                  fontSize: 14,
-                  height: 1.3,
-                  color: c.inkSoft,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _variantButton(
-    AppColors c,
-    GameVariant value,
-    AppGlyph glyph,
-    String label,
-  ) {
-    final isSelected = value == selected;
-    final fg = isSelected ? Colors.white : c.inkSoft;
-
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        inMutuallyExclusiveGroup: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onChanged(value),
-          child: Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: isSelected ? c.violet : null,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(glyph, size: 22, color: fg),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: AppText.section.copyWith(color: fg),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _AccountAvatar extends StatefulWidget {
   final Future<RemoteAccount?> Function() load;
   final Stream<void>? changes;
@@ -501,9 +387,6 @@ class _ModeTile extends StatelessWidget {
   final Color color;
   final HomeArt art;
   final String label;
-
-  /// A smaller line under [label]
-  final String? caption;
   final double fontSize;
   final VoidCallback onTap;
 
@@ -512,7 +395,6 @@ class _ModeTile extends StatelessWidget {
     required this.art,
     required this.label,
     required this.onTap,
-    this.caption,
     this.fontSize = 16,
   });
 
@@ -523,7 +405,7 @@ class _ModeTile extends StatelessWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: caption == null ? label : '$label, $caption',
+      label: label,
       onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -537,30 +419,15 @@ class _ModeTile extends StatelessWidget {
                 padding: const EdgeInsets.all(14),
                 child: Align(
                   alignment: Alignment.bottomLeft,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.title.copyWith(
-                          fontSize: fontSize,
-                          height: 1.15,
-                          color: c.shadow,
-                        ),
-                      ),
-                      if (caption != null)
-                        Text(
-                          caption!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.small.copyWith(
-                            color: c.shadow.withValues(alpha: 0.7),
-                          ),
-                        ),
-                    ],
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.title.copyWith(
+                      fontSize: fontSize,
+                      height: 1.15,
+                      color: c.shadow,
+                    ),
                   ),
                 ),
               ),

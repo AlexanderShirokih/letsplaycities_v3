@@ -197,8 +197,32 @@ class Translations$route$ru {
 	/// ru: 'Очки — километры между городами'
 	String get hintRoute => 'Очки — километры между городами';
 
-	/// ru: 'Только классика'
-	String get classicOnly => 'Только классика';
+	/// ru: 'Маршрут онлайн пока недоступен'
+	String get unavailableOnline => 'Маршрут онлайн пока недоступен';
+
+	/// ru: 'Играть в классику'
+	String get playClassic => 'Играть в классику';
+
+	/// ru: 'Ждут игры'
+	String get waitingTitle => 'Ждут игры';
+
+	/// ru: 'Играть'
+	String get play => 'Играть';
+
+	/// ru: 'Играть с {name}'
+	String playWith({required Object name}) => 'Играть с ${name}';
+
+	/// ru: 'Ещё {n}'
+	String moreWaiting({required Object n}) => 'Ещё ${n}';
+
+	/// ru: 'Нажмите «Играть», чтобы сыграть в её режиме'
+	String get waitingHint => 'Нажмите «Играть», чтобы сыграть в её режиме';
+
+	/// ru: '{name} зовёт в Маршрут'
+	String invitesYou({required Object name}) => '${name} зовёт в Маршрут';
+
+	/// ru: 'Режим: {mode}'
+	String mode({required Object mode}) => 'Режим: ${mode}';
 
 	/// ru: 'Город на букву'
 	String get letterCaption => 'Город на букву';
@@ -1559,6 +1583,9 @@ class Translations$online$invitationResult$ru {
 
 	/// ru: 'Пользователь не ответил на приглашение'
 	String get expired => 'Пользователь не ответил на приглашение';
+
+	/// ru: 'У друга старая версия, Маршрут недоступен'
+	String get outdated => 'У друга старая версия, Маршрут недоступен';
 
 	/// ru: 'Приглашение уже недействительно'
 	String get replyExpired => 'Приглашение уже недействительно';
