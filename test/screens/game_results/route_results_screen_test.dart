@@ -15,7 +15,6 @@ import 'package:lets_play_cities/base/game/rules/route_leg.dart';
 import 'package:lets_play_cities/base/geo/geo_point.dart';
 import 'package:lets_play_cities/base/geo/world_outline.dart';
 import 'package:lets_play_cities/base/preferences.dart';
-import 'package:lets_play_cities/base/game/player/users_list.dart';
 import 'package:lets_play_cities/remote/account.dart';
 import 'package:lets_play_cities/remote/client/remote_game_client.dart';
 import 'package:lets_play_cities/remote/remote_player.dart';
