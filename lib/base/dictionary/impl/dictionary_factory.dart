@@ -101,7 +101,7 @@ class DictionaryFactory {
   }
 
   static void _dropDictionary() {
-    _cachedDictionary?.data.clear();
+    // Only the reference goes: a running game keeps the data it started with
     _cachedDictionary = null;
   }
 }

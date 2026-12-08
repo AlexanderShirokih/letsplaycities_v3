@@ -76,4 +76,17 @@ void main() {
     final second = await DictionaryFactory().createDictionary();
     expect(second.getAll().keys, ['тестоград']);
   });
+
+  test(
+    'keeps the data of a running game when the cache is invalidated',
+    () async {
+      final running = await DictionaryFactory().createDictionary();
+      final count = running.getAll().length;
+
+      DictionaryFactory.invalidateCache();
+
+      expect(running.getAll(), hasLength(count));
+      expect(running.getAll(), contains('москва'));
+    },
+  );
 }
