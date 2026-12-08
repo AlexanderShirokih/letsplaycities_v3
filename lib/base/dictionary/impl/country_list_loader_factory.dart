@@ -1,37 +1,29 @@
-import 'dart:convert';
-
-import 'package:flutter/services.dart';
 import 'package:lets_play_cities/base/dictionary/country_entity.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack_store.dart';
 
 import '../country_list_loader.dart';
 
-/// Implementation of [CountryListLoaderService] that loads country list from
-/// file as '|'-separated values.
+/// Implementation of [CountryListLoaderService] that loads the country list
+/// from `countries.json` of the chosen dictionary pack.
 class CountryListLoaderServiceFactory {
-  static const _countriesListName = 'assets/data/countries.txt';
-
   CountryListLoaderService createCountryList() =>
-      _CountryListLoaderServiceImpl(_countriesListName);
+      _CountryListLoaderServiceImpl();
 }
 
 class _CountryListLoaderServiceImpl extends CountryListLoaderService {
-  final String _path;
-
-  _CountryListLoaderServiceImpl(this._path);
-
-  /// Loads country list from storage.
   @override
-  Future<List<CountryEntity>> loadCountryList() {
-    return rootBundle
-        .loadString(_path)
-        .asStream()
-        .expand((string) => LineSplitter().convert(string))
-        .where((line) => line.isNotEmpty)
-        .map((line) => line.split(RegExp(r'\||\+')))
-        .map(
-          (split) =>
-              CountryEntity(split[0], int.parse(split[1]), split.length == 3),
-        )
-        .toList();
+  Future<List<CountryEntity>> loadCountryList() async {
+    final pack = await DictionaryPackStore.selected();
+    final list = pack.json(DictionaryPack.countriesFile) as List<dynamic>;
+
+    return [
+      for (final entry in list.cast<Map<String, dynamic>>())
+        CountryEntity(
+          entry['name'] as String,
+          entry['id'] as int,
+          entry['hasSiblingCity'] == true,
+        ),
+    ];
   }
 }

@@ -1,242 +1,113 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:lets_play_cities/base/dictionary.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack_store.dart';
+import 'package:lets_play_cities/base/geo/geo_index.dart';
 
 import '../../exceptions.dart';
 import 'dictionary_impl.dart';
 
-/// Factory class for creating and loading [DictionaryService] instance
+/// Factory class for creating and loading [DictionaryService] instance from
+/// the pack chosen by [DictionaryPackStore]
 class DictionaryFactory {
-  static const _embeddedDictionaryPath = 'assets/data/data.db2';
-  static const _internalDictionaryFile = '/data-last.db2';
-
   static _Dictionary? _cachedDictionary;
 
-  /// Returns path for internal database file
-  static Future<File> get internalDatabaseFile =>
-      getApplicationSupportDirectory().then(
-        (filesDir) => File(filesDir.path + _internalDictionaryFile),
-      );
-
-  static Future<List<_DictionaryDescriptor>> _getDescriptors() async {
-    final dictionaryDescriptors = await _parseDescriptors();
-    if (dictionaryDescriptors.isEmpty) {
-      throw ('There is no available database descriptors');
-    }
-    return dictionaryDescriptors;
-  }
-
-  static Future<_DictionaryDescriptor> _getNewestDescriptor() =>
-      _getDescriptors().then(
-        (list) =>
-            (list..sort((a, b) {
-                  final vSort = b.version.compareTo(a.version);
-                  return vSort == 0 ? a.order.compareTo(b.order) : vSort;
-                }))
-                .first,
-      );
-
-  /// Resets saved dictionary instance and clears underlying data
+  /// Resets saved dictionary instance and the chosen pack, so the next load
+  /// reads the pack files again
   static void invalidateCache() {
-    _cachedDictionary?.data.clear();
-    _cachedDictionary = null;
+    _dropDictionary();
+    DictionaryPackStore.invalidateCache();
   }
 
-  /// Returns version code of currently installed dictionary
+  /// Returns version code of currently chosen dictionary
   static Future<int> latestVersion() =>
-      _getNewestDescriptor().then((desc) => desc.version);
+      DictionaryPackStore.selected().then((pack) => pack.version);
 
-  /// Completes with an error unless [file] holds a complete dictionary of
-  /// [expectedVersion].
-  static Future<void> verifyDictionaryFile(
+  /// Completes with the pack in [file] unless it is damaged, does not hold a
+  /// complete dictionary and coordinates, or is not of [expectedVersion].
+  static Future<DictionaryPack> verifyPackFile(
     File file,
     int expectedVersion,
   ) async {
-    final bytes = await file.readAsBytes();
-    _DictionaryVerifier().parseDictionary(
-      ByteData.sublistView(bytes),
-      expectedVersion,
-    );
-  }
+    final pack = await DictionaryPackStore.readFile(file);
 
-  static Future<List<_DictionaryDescriptor>> _parseDescriptors() =>
-      Stream.fromFutures([
-            _getCachedDescriptor(),
-            internalDatabaseFile.then(
-              (file) => _parseDescriptor(file.path, true),
-            ),
-            _parseDescriptor(_embeddedDictionaryPath, false),
-          ])
-          .where((desc) => desc != null && desc.isValid())
-          .cast<_DictionaryDescriptor>() // Drop nullable part
-          .toList();
-
-  static Future<String> _loadDescriptor(bool isInternal, String path) =>
-      (isInternal ? File(path).readAsString() : rootBundle.loadString(path));
-
-  /// Returns `null` when the meta file next to [dbPath] is missing, unreadable
-  /// or malformed (for example, left empty by an interrupted write), so that
-  /// one broken meta cannot stop the other dictionaries from loading.
-  static Future<_DictionaryDescriptor?> _parseDescriptor(
-    String dbPath,
-    bool isInternal,
-  ) async {
-    try {
-      final data = jsonDecode(
-        await _loadDescriptor(isInternal, '$dbPath.meta'),
+    if (pack.version != expectedVersion) {
+      throw DictionaryPackException(
+        'Pack version ${pack.version} does not match $expectedVersion',
       );
-      final version = data is Map ? data['version'] : null;
-      if (version is! int) return null;
-
-      if (isInternal) return _InternalDescriptor(File(dbPath), version);
-      return _EmbeddedDescriptor(dbPath, version);
-    } on FileSystemException {
-      return null;
-    } on FormatException {
-      return null;
     }
-  }
 
-  static Future<_DictionaryDescriptor?> _getCachedDescriptor() async {
-    return _cachedDictionary != null
-        ? _CacheDescriptor(_cachedDictionary!.reset())
-        : null;
-  }
-
-  /// Loads dictionary in order below:
-  ///  1. Cached dictionary
-  ///  2. Downloaded dictionary
-  ///  3. Embedded dictionary
-  Future<DictionaryService> createDictionary() {
-    return _getNewestDescriptor()
-        .then((desc) => desc.getDictionary())
-        .then((dict) => _updateCacheEntry(dict))
-        .then((dict) => DictionaryServiceImpl(dict.data));
-  }
-
-  /// Loads the dictionary bundled with the app, bypassing the downloaded one
-  /// and the cache. [names] are in the record order of the dictionary file.
-  static Future<
-    ({DictionaryService dictionary, List<String> names, int version})
-  >
-  loadEmbedded() async {
-    final meta = jsonDecode(
-      await rootBundle.loadString('$_embeddedDictionaryPath.meta'),
+    final dictionary = _DictionaryParser().parseDictionary(
+      _bytesOf(pack, DictionaryPack.citiesFile),
+      pack.version,
     );
-    final version = meta['version'] as int;
-    final dict = await _EmbeddedDescriptor(
-      _embeddedDictionaryPath,
-      version,
-    ).getDictionary();
+    GeoIndex.parse(
+      _bytesOf(pack, DictionaryPack.geoFile),
+      dictionary.data.keys.toList(),
+      pack.version,
+    );
+
+    return pack;
+  }
+
+  static ByteData _bytesOf(DictionaryPack pack, String name) =>
+      ByteData.sublistView(pack.file(name));
+
+  /// Loads the dictionary of the chosen pack. The instance is cached, so the
+  /// pack is parsed once per process and version.
+  Future<DictionaryService> createDictionary() async {
+    final pack = await DictionaryPackStore.selected();
+    final cached = _cachedDictionary;
+
+    if (cached != null && cached.version == pack.version) {
+      return DictionaryServiceImpl(cached.reset().data);
+    }
+
+    _dropDictionary();
+    final dictionary = _DictionaryParser().parseDictionary(
+      _bytesOf(pack, DictionaryPack.citiesFile),
+      pack.version,
+    );
+
+    return DictionaryServiceImpl((_cachedDictionary = dictionary).data);
+  }
+
+  /// Loads the dictionary and coordinates of the chosen pack as an instance of
+  /// its own, bypassing the cache. [names] are in the record order of the
+  /// dictionary file.
+  static Future<
+    ({
+      DictionaryService dictionary,
+      List<String> names,
+      int version,
+      ByteData geo,
+    })
+  >
+  loadSelected() async {
+    final pack = await DictionaryPackStore.selected();
+    final dict = _DictionaryParser().parseDictionary(
+      _bytesOf(pack, DictionaryPack.citiesFile),
+      pack.version,
+    );
 
     return (
       dictionary: DictionaryServiceImpl(dict.data),
       names: dict.data.keys.toList(),
-      version: version,
+      version: pack.version,
+      geo: _bytesOf(pack, DictionaryPack.geoFile),
     );
   }
 
-  _Dictionary _updateCacheEntry(_Dictionary dictionary) {
-    if (_cachedDictionary == null) {
-      _cachedDictionary = dictionary;
-    } else if (_cachedDictionary!.version < (dictionary.version)) {
-      invalidateCache();
-      _cachedDictionary = dictionary;
-    }
-    return dictionary;
+  static void _dropDictionary() {
+    _cachedDictionary?.data.clear();
+    _cachedDictionary = null;
   }
 }
 
-/// Describes dictionary meta information and way how to load dictionary
-abstract class _DictionaryDescriptor {
-  final int version;
-
-  const _DictionaryDescriptor(this.version);
-
-  Future<_Dictionary> getDictionary();
-
-  int get order;
-
-  bool isValid();
-}
-
-/// Gets dictionary from given instance
-class _CacheDescriptor extends _DictionaryDescriptor {
-  final _Dictionary _cached;
-
-  @override
-  bool isValid() => true;
-
-  _CacheDescriptor(this._cached) : super(_cached.version);
-
-  @override
-  Future<_Dictionary> getDictionary() => Future.value(_cached);
-
-  @override
-  int get order => 0;
-}
-
-/// Loads dictionary from [File].
-class _InternalDescriptor extends _DictionaryDescriptor
-    with _DictionaryParserMixin {
-  final File _internalFile;
-
-  _InternalDescriptor(this._internalFile, int version) : super(version);
-
-  @override
-  bool isValid() => _internalFile.existsSync();
-
-  @override
-  Future<_Dictionary> getDictionary() =>
-      _internalFile.exists().then((isExists) {
-        if (isExists) {
-          return _parse();
-        } else {
-          throw 'Internal dictionary is not exists!';
-        }
-      });
-
-  Future<_Dictionary> _parse() async {
-    try {
-      final bytes = await _internalFile.readAsBytes();
-      final byteData = bytes.buffer.asByteData();
-      return parseDictionary(byteData, version);
-    } catch (e) {
-      await _internalFile.delete();
-      rethrow;
-    }
-  }
-
-  @override
-  int get order => 1;
-}
-
-/// Loads dictionary from asset bundle
-class _EmbeddedDescriptor extends _DictionaryDescriptor
-    with _DictionaryParserMixin {
-  final String _assetPath;
-
-  _EmbeddedDescriptor(this._assetPath, int version) : super(version);
-
-  @override
-  Future<_Dictionary> getDictionary() => rootBundle
-      .load(_assetPath)
-      .then((data) => parseDictionary(data, version));
-
-  @override
-  int get order => 2;
-
-  @override
-  bool isValid() => true;
-}
-
-/// Parses a dictionary only to check it, see
-/// [DictionaryFactory.verifyDictionaryFile].
-class _DictionaryVerifier with _DictionaryParserMixin {}
+/// Parses the dictionary file of a pack
+class _DictionaryParser with _DictionaryParserMixin {}
 
 /// Contains common methods for dictionary parsing
 mixin _DictionaryParserMixin {

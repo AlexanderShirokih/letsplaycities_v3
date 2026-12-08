@@ -43,10 +43,7 @@ void main() {
     }
 
     rejected('that is not a zip', Uint8List.fromList([1, 2, 3, 4]));
-    rejected(
-      'without a manifest',
-      buildPack(files: {'manifest.json': null}),
-    );
+    rejected('without a manifest', buildPack(files: {'manifest.json': null}));
     rejected(
       'with a file missing',
       buildPack(files: {'geo.bin': null}),

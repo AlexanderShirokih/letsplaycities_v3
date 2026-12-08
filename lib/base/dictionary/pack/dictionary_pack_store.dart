@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,7 +45,8 @@ class DictionaryPackStore {
       file = await downloadedFile;
       await _deleteLegacy(file.parent);
       if (!await file.exists()) return null;
-    } on FileSystemException {
+    } on Exception {
+      // No support directory or no access to it: the bundled pack is enough
       return null;
     }
 
@@ -77,5 +77,5 @@ class DictionaryPackStore {
 
   /// Reads and checks the pack in [file] without installing it
   static Future<DictionaryPack> readFile(File file) async =>
-      DictionaryPack.parse(Uint8List.fromList(await file.readAsBytes()));
+      DictionaryPack.parse(await file.readAsBytes());
 }

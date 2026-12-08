@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
 
 const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -16,10 +17,11 @@ void fakeApplicationSupportDirectory(Directory? directory) {
       );
 }
 
-/// Version of the dictionary bundled in `assets/data/data.db2`.
+/// Version of the pack bundled in `assets/data/data.lpspack`.
 Future<int> embeddedDictionaryVersion() async {
-  final meta = await rootBundle.loadString('assets/data/data.db2.meta');
-  return int.parse(RegExp(r'\d+').firstMatch(meta)!.group(0)!);
+  final bytes = (await rootBundle.load('assets/data/data.lpspack')).buffer
+      .asUint8List();
+  return DictionaryPack.parse(bytes).version;
 }
 
 // Code point of cyrillic 'a' minus the byte it is stored as.

@@ -9,7 +9,7 @@ const _naturalEarth =
     '''Контур суши на карте: Natural Earth (https://www.naturalearthdata.com).
 Данные Natural Earth находятся в общественном достоянии.''';
 
-/// Registers attributions for the bundled geodata (assets/data/geo.bin, world.bin)
+/// Registers attributions for the bundled geodata (the geo.bin of assets/data/data.lpspack, world.bin)
 /// on the Flutter license page.
 void registerDataLicenses() {
   LicenseRegistry.addLicense(

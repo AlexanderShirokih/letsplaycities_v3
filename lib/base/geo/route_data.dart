@@ -6,38 +6,43 @@ import '../dictionary/impl/dictionary_factory.dart';
 import 'geo_index.dart';
 import 'world_outline.dart';
 
-/// Bundled dictionary together with city coordinates and the world outline
+/// Dictionary and city coordinates of the chosen pack together with the world
+/// outline
 class RouteData {
-  static const _geoPath = 'assets/data/geo.bin';
   static const _worldPath = 'assets/data/world.bin';
 
   static RouteData? _cached;
   static WorldOutline? _world;
 
+  /// Version of the pack [dictionary] and [geo] come from
+  final int version;
   final DictionaryService dictionary;
   final GeoIndex geo;
   final WorldOutline world;
 
   @visibleForTesting
-  const RouteData(this.dictionary, this.geo, this.world);
+  const RouteData(this.dictionary, this.geo, this.world, {this.version = 0});
 
-  /// Loads the data once per process, later calls only reset the dictionary
+  /// Loads the data once per process and pack version, later calls only reset
+  /// the dictionary
   static Future<RouteData> load() async {
     final cached = _cached;
 
-    if (cached != null) {
+    if (cached != null &&
+        cached.version == await DictionaryFactory.latestVersion()) {
       cached.dictionary.reset();
 
       return cached;
     }
 
-    final embedded = await DictionaryFactory.loadEmbedded();
-    final geo = GeoIndex.parse(
-      await rootBundle.load(_geoPath),
-      embedded.names,
-      embedded.version,
+    final selected = await DictionaryFactory.loadSelected();
+    final geo = GeoIndex.parse(selected.geo, selected.names, selected.version);
+    final data = RouteData(
+      selected.dictionary,
+      geo,
+      await loadWorld(),
+      version: selected.version,
     );
-    final data = RouteData(embedded.dictionary, geo, await loadWorld());
 
     return _cached = data;
   }

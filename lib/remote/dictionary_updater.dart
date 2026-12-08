@@ -1,15 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:lets_play_cities/base/dictionary/dictionary_update_period.dart';
 import 'package:lets_play_cities/base/dictionary/impl/dictionary_factory.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack_store.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/remote/exceptions.dart';
 
-/// [DictionaryUpdater] is responsible for checking dictionary updates and downloading it
+/// [DictionaryUpdater] is responsible for checking dictionary pack updates and
+/// downloading them
 class DictionaryUpdater {
   final GamePreferences _prefs;
   final Dio _http;
@@ -17,7 +19,7 @@ class DictionaryUpdater {
   /// [_http] fetches from the game server, so its base URL must point there.
   DictionaryUpdater(this._prefs, this._http);
 
-  /// Checks for database updates on game server and downloads it.
+  /// Checks for dictionary pack updates on game server and downloads it.
   /// If updates disabled or not available no events will be emmited.
   /// When starts fetching update first emits `-1`  value to indicate
   /// fetching update starts. Emits downloading percents from 0 to 100;
@@ -46,7 +48,7 @@ class DictionaryUpdater {
     yield -1; // Begin fetching updates
 
     final currentVersion = await DictionaryFactory.latestVersion();
-    final latest = await _fetchLatestDictionary().timeout(
+    final latest = await _fetchLatestPack().timeout(
       Duration(seconds: 5),
       onTimeout: () =>
           throw RemoteException('Dictionary version fetch timeout'),
@@ -58,10 +60,10 @@ class DictionaryUpdater {
 
     if (latest == null || currentVersion >= latest.version) return;
 
-    final databaseFile = await DictionaryFactory.internalDatabaseFile;
-    final downloadFile = File('${databaseFile.path}.download');
+    final packFile = await DictionaryPackStore.downloadedFile;
+    final downloadFile = File('${packFile.path}.download');
 
-    // The installed dictionary is replaced only after the new one is fully
+    // The installed pack is replaced only after the new one is fully
     // downloaded and verified, so a failed or cancelled update keeps it.
     try {
       // Not `yield*`: it passes a download error on and then carries on,
@@ -70,11 +72,8 @@ class DictionaryUpdater {
         yield percent;
       }
 
-      await DictionaryFactory.verifyDictionaryFile(
-        downloadFile,
-        latest.version,
-      );
-      await _install(downloadFile, databaseFile, latest.version);
+      await DictionaryFactory.verifyPackFile(downloadFile, latest.version);
+      await _install(downloadFile, packFile);
     } catch (e) {
       throw RemoteException('Database updating failed: $e');
     } finally {
@@ -86,7 +85,7 @@ class DictionaryUpdater {
   /// its size and SHA-256. Progress is counted against `latest.size`.
   Stream<int> _loadDictionaryData(File output, _DictionaryInfo latest) async* {
     final response = await _http.get(
-      '/dictionary/${latest.version}.db2',
+      '/pack/${latest.version}.lpspack',
       options: Options(responseType: ResponseType.stream),
     );
 
@@ -115,37 +114,19 @@ class DictionaryUpdater {
     hash.close();
 
     if (done != latest.size) {
-      throw RemoteException(
-        'Dictionary size is $done, expected ${latest.size}',
-      );
+      throw RemoteException('Pack size is $done, expected ${latest.size}');
     }
     if (digest.value.toString() != latest.sha256) {
-      throw RemoteException('Dictionary SHA-256 does not match');
+      throw RemoteException('Pack SHA-256 does not match');
     }
 
     yield 100;
   }
 
-  /// Moves [downloadFile] to [databaseFile] and writes the meta for [version].
-  /// The old meta is removed first and the new one appears last, so an
-  /// interruption leaves either the old pair or a database without a meta,
-  /// which is ignored in favour of the embedded dictionary.
-  Future<void> _install(
-    File downloadFile,
-    File databaseFile,
-    int version,
-  ) async {
-    final meta = File('${databaseFile.path}.meta');
-    if (await meta.exists()) await meta.delete();
-
-    await downloadFile.rename(databaseFile.path);
-
-    final metaDraft = File('${meta.path}.download');
-    await metaDraft.writeAsString(
-      jsonEncode({'version': version}),
-      flush: true,
-    );
-    await metaDraft.rename(meta.path);
+  /// Moves [downloadFile] over [packFile]. The rename replaces the old pack in
+  /// one step, so an interruption leaves either the old pack or the new one.
+  Future<void> _install(File downloadFile, File packFile) async {
+    await downloadFile.rename(packFile.path);
 
     // Clear currently loaded cache
     DictionaryFactory.invalidateCache();
@@ -159,12 +140,16 @@ class DictionaryUpdater {
     }
   }
 
-  /// Reads the description of the dictionary on the server, `null` when the
-  /// server has none.
-  Future<_DictionaryInfo?> _fetchLatestDictionary() async {
+  /// Reads the description of the newest pack on the server, `null` when the
+  /// server has none (an old server without `/pack`) or the pack is of a format
+  /// this client does not understand.
+  Future<_DictionaryInfo?> _fetchLatestPack() async {
     try {
-      final response = await _http.get('/dictionary');
+      final response = await _http.get('/pack');
       final data = response.data;
+
+      final format = data['format'] as int;
+      if (format > DictionaryPack.supportedFormat) return null;
 
       return _DictionaryInfo(
         data['version'] as int,
@@ -184,7 +169,7 @@ class DictionaryUpdater {
   }
 }
 
-/// Version, size and SHA-256 of a dictionary file on the server.
+/// Version, size and SHA-256 of a pack file on the server.
 class _DictionaryInfo {
   final int version;
   final int size;
