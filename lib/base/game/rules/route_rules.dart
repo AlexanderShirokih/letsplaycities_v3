@@ -14,12 +14,18 @@ export 'route_leg.dart';
 /// The Route match: a city brings the kilometers from the previous city,
 /// a move that ran out of time is skipped, and the game ends when every
 /// user has made [movesPerPlayer] moves.
+///
+/// With [trustedKm] a server counts the kilometres and the game takes them
+/// from the words: this device still draws the route, but it counts nothing.
 class RouteRules implements MatchRules {
   static const movesPerPlayer = 15;
 
   final GeoIndex _geo;
 
   final int _playersCount;
+
+  /// `true` when the kilometres come with the accepted words
+  final bool trustedKm;
 
   final _legs = <RouteLeg>[];
 
@@ -31,7 +37,7 @@ class RouteRules implements MatchRules {
 
   GeoPoint? _lastPoint;
 
-  RouteRules(this._geo, this._playersCount);
+  RouteRules(this._geo, this._playersCount, {this.trustedKm = false});
 
   /// The current state first, then the one after every move
   Stream<RouteState> get states => Stream<RouteState>.multi((listener) {
@@ -64,11 +70,14 @@ class RouteRules implements MatchRules {
     String word,
     int countryCode,
     int moveTimeMs,
-    Map<int, int> activeCombos,
-  ) {
+    Map<int, int> activeCombos, {
+    int? km,
+  }) {
     final point = _geo[word];
     final previous = _lastPoint;
-    final km = point != null && previous != null
+    final legKm = trustedKm
+        ? km ?? 0
+        : point != null && previous != null
         ? distanceKm(previous, point)
         : 0;
 
@@ -77,15 +86,15 @@ class RouteRules implements MatchRules {
     }
 
     // Route has no combos, so the kilometers go to the score as they are
-    owner.addPoints(km);
-    _km[owner] = (_km[owner] ?? 0) + km;
+    owner.addPoints(legKm);
+    _km[owner] = (_km[owner] ?? 0) + legKm;
     _add(
       RouteLeg(
         owner: owner,
         city: word,
         countryCode: countryCode,
         point: point,
-        km: km,
+        km: legKm,
       ),
     );
   }
@@ -112,20 +121,51 @@ class RouteRules implements MatchRules {
     required OnMoveFinished finish,
     required GameSummary summary,
     required bool serverAuthoritative,
-  }) => GameResult(
-    owner: owner,
-    finishType: finish.endType,
-    hasScore: true,
-    matchResult: finish.endType == MoveFinishType.routeCompleted
-        ? _byScore(users, owner)
-        : (identical(finish.finishRequester, owner)
-              ? MatchResult.lose
-              : MatchResult.win),
-    finishRequester: finish.finishRequester,
-    summary: summary,
-    opponent: users.all.where((user) => !identical(user, owner)).firstOrNull,
-    route: _state,
-  );
+  }) {
+    final settled = finish.km;
+    if (settled != null) _settle(settled);
+
+    return GameResult(
+      owner: owner,
+      finishType: finish.endType,
+      hasScore: true,
+      matchResult: _matchResult(users, owner, finish, serverAuthoritative),
+      finishRequester: finish.finishRequester,
+      summary: summary,
+      opponent: users.all.where((user) => !identical(user, owner)).firstOrNull,
+      route: _state,
+    );
+  }
+
+  MatchResult _matchResult(
+    UsersList users,
+    User owner,
+    OnMoveFinished finish,
+    bool serverAuthoritative,
+  ) {
+    if (finish.endType == MoveFinishType.routeCompleted &&
+        !serverAuthoritative) {
+      return _byScore(users, owner);
+    }
+
+    // A server names the loser of a finished route, or none: a draw
+    if (finish.isDraw) return MatchResult.draw;
+
+    return identical(finish.finishRequester, owner)
+        ? MatchResult.lose
+        : MatchResult.win;
+  }
+
+  /// Takes the final kilometres that the server counted over the ones this
+  /// device added up
+  void _settle(Map<User, int> km) {
+    for (final entry in km.entries) {
+      entry.key.addPoints(entry.value - (_km[entry.key] ?? 0));
+      _km[entry.key] = entry.value;
+    }
+
+    _state = _snapshot();
+  }
 
   MatchResult _byScore(UsersList users, User owner) {
     final best = users.all.fold<int>(

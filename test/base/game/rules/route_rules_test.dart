@@ -233,4 +233,98 @@ void main() {
     expect(rules.longestLeg!.km, distanceKm(a, c));
     expect(rules.longestLeg!.owner, second);
   });
+
+  group('trusted km', () {
+    late RouteRules trusted;
+
+    setUp(() => trusted = RouteRules(geo, 2, trustedKm: true));
+
+    GameResult settle(
+      User owner,
+      OnMoveFinished finish, {
+      bool serverAuthoritative = true,
+    }) => trusted.result(
+      users: UsersList([first, second]),
+      owner: owner,
+      finish: finish,
+      summary: GameSummary.empty,
+      serverAuthoritative: serverAuthoritative,
+    );
+
+    test('a word brings the km of the server, not the distance', () {
+      trusted.onAccepted(first, 'a', 0, 0, const {}, km: 0);
+      trusted.onAccepted(second, 'b', 0, 0, const {}, km: 777);
+
+      expect(second.score, 777);
+      expect(trusted.state.km[second], 777);
+      expect(trusted.state.legs.last.km, 777);
+      // The map still follows the points of this device
+      expect(trusted.state.legs.last.point, b);
+      expect(trusted.lastPoint, b);
+    });
+
+    test('a city without a point here still brings its km', () {
+      trusted.onAccepted(first, 'a', 0, 0, const {}, km: 0);
+      trusted.onAccepted(second, 'unknown', 0, 0, const {}, km: 1200);
+
+      expect(second.score, 1200);
+      expect(trusted.state.legs.last.point, isNull);
+      expect(trusted.lastPoint, a);
+    });
+
+    test('a word without km brings none', () {
+      trusted.onAccepted(first, 'a', 0, 0, const {});
+      trusted.onAccepted(second, 'c', 0, 0, const {});
+
+      expect(second.score, 0);
+    });
+
+    test('the result follows the loser of the server, not the score', () {
+      trusted.onAccepted(first, 'a', 0, 0, const {}, km: 100);
+      trusted.onAccepted(second, 'b', 0, 0, const {}, km: 50);
+
+      final lose = settle(
+        first,
+        OnMoveFinished(MoveFinishType.routeCompleted, first),
+      );
+      final win = settle(
+        second,
+        OnMoveFinished(MoveFinishType.routeCompleted, first),
+      );
+
+      expect(lose.matchResult, MatchResult.lose);
+      expect(win.matchResult, MatchResult.win);
+    });
+
+    test('a draw of the server is a draw whatever the score', () {
+      trusted.onAccepted(first, 'a', 0, 0, const {}, km: 100);
+
+      final result = settle(
+        first,
+        OnMoveFinished(MoveFinishType.routeCompleted, first, isDraw: true),
+      );
+
+      expect(result.matchResult, MatchResult.draw);
+    });
+
+    test('the final km of the server replace the ones added up', () {
+      trusted.onAccepted(first, 'a', 0, 0, const {}, km: 100);
+
+      final result = settle(
+        first,
+        OnMoveFinished(
+          MoveFinishType.routeCompleted,
+          second,
+          km: Map<User, int>.identity()
+            ..[first] = 120
+            ..[second] = 90,
+        ),
+      );
+
+      expect(result.route!.km[first], 120);
+      expect(result.route!.km[second], 90);
+      expect(first.score, 120);
+      expect(second.score, 90);
+    });
+  });
 }

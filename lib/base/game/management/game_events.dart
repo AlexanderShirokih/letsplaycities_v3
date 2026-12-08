@@ -62,7 +62,27 @@ class OnMoveFinished extends GameEvent {
   /// Who's finishes the move
   final User finishRequester;
 
-  const OnMoveFinished(this.endType, this.finishRequester);
+  /// `true` when a game of Route that the server ended has no loser
+  final bool isDraw;
+
+  /// The kilometres the server counted in a game of Route that it ended,
+  /// `null` when the game does not tell them
+  final Map<User, int>? km;
+
+  const OnMoveFinished(
+    this.endType,
+    this.finishRequester, {
+    this.isDraw = false,
+    this.km,
+  });
+}
+
+/// The server says that the time of [owner] ran out in a game of Route: the
+/// move passes on without a city
+class MoveTimedOut extends GameEvent {
+  final User owner;
+
+  const MoveTimedOut(this.owner);
 }
 
 /// Emits when the time of [owner] ran out and the move passed to the next

@@ -62,7 +62,11 @@ class GameSessionFactory {
           throw ArgumentError.notNull('routeData');
         }
 
-        final routeRules = RouteRules(routeData.geo, 2);
+        final routeRules = RouteRules(
+          routeData.geo,
+          2,
+          trustedKm: config.serverAuthoritative,
+        );
         final routeDictionary = DictionaryDecorator(
           routeData.dictionary,
           preferences,

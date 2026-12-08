@@ -87,6 +87,7 @@ class Endpoint extends EventHandler {
         comboSystem.activeCombos.map(
           (key, value) => MapEntry<int, int>(key.index, value),
         ),
+        km: event.km,
       );
 
       yield event.clone(status: CityStatus.ok, countryCode: countryCode);

@@ -33,10 +33,11 @@ class WordCheckingResult extends GameEvent {
     User owner,
     String word, {
     String validLetter = '',
+    int? km,
   }) {
     switch (result) {
       case WordResult.accepted:
-        return Accepted(word, owner);
+        return Accepted(word, owner, km: km);
       case WordResult.received:
         return Error(
           WordCheckingException(
@@ -106,6 +107,10 @@ class Accepted extends WordCheckingResult {
 
   final int? countryCode;
 
+  /// The kilometres the server of a Route game counted for the word, `null`
+  /// when none did
+  final int? km;
+
   @override
   bool isDescriptiveError() => false;
 
@@ -113,14 +118,21 @@ class Accepted extends WordCheckingResult {
   @override
   bool isSuccessful() => status == CityStatus.ok;
 
-  const Accepted(this.word, this.owner, {this.status, this.countryCode});
+  const Accepted(
+    this.word,
+    this.owner, {
+    this.status,
+    this.countryCode,
+    this.km,
+  });
 
   /// Creates deep copy of object and allows to set some fields
-  Accepted clone({CityStatus? status, int? countryCode}) => Accepted(
+  Accepted clone({CityStatus? status, int? countryCode, int? km}) => Accepted(
     word,
     owner,
     status: status ?? this.status,
     countryCode: countryCode ?? this.countryCode,
+    km: km ?? this.km,
   );
 }
 

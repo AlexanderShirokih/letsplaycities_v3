@@ -126,6 +126,12 @@ class GameSession {
       externalEvents(this).asyncMap((event) async {
         if (!_gameRunning) return;
 
+        if (event is MoveTimedOut) {
+          _onServerSkip(event.owner);
+
+          return;
+        }
+
         if (event is OnMoveFinished &&
             event.endType != MoveFinishType.completed) {
           _pendingFinish ??= event;
@@ -151,6 +157,15 @@ class GameSession {
   /// Completes with `true` when the word of the current move that is being
   /// checked is accepted, `null` while no word is checked
   Completer<bool>? _wordInCheck;
+
+  /// Users whose time ran out by the word of the server and whose move has
+  /// not been skipped yet. A skip waits here for the move of its user, so
+  /// that it is not lost when it comes between two moves.
+  final _pendingSkips = <User>[];
+
+  /// Looks for a pending skip of the user of the running move; set while a
+  /// move listens to [_serverSkipsOf]
+  void Function()? _takeServerSkip;
 
   /// Last accepted word
   String get lastAcceptedWord => _lastAcceptedWord;
@@ -310,6 +325,7 @@ class GameSession {
         [
           _createTimer(move),
           _makeMoveForCurrentUser(move),
+          _serverSkipsOf(move),
           _serviceEvents.stream,
         ],
         (element) {
@@ -328,7 +344,9 @@ class GameSession {
 
       final completed = finish;
 
+      // A server ends a game of Route itself, and says who lost
       if (_gameRunning &&
+          !serverAuthoritative &&
           completed != null &&
           completed.endType == MoveFinishType.completed &&
           _rules.isOver) {
@@ -403,6 +421,60 @@ class GameSession {
         if (!check.isCompleted) check.complete(false);
       }
     }
+  }
+
+  /// Remembers that the server skipped the move of [user] and skips it as
+  /// soon as it is the move of [user]
+  void _onServerSkip(User user) {
+    _pendingSkips.add(user);
+    _takeServerSkip?.call();
+  }
+
+  /// Emits the skip of [move] when the server skipped the move of its user.
+  /// Not a generator: a cancelled generator would still run its code after
+  /// the move, and take the skip of the next one.
+  Stream<GameEvent> _serverSkipsOf(int move) {
+    late final StreamController<GameEvent> skips;
+    var listening = false;
+
+    void take() {
+      if (!listening || !_gameRunning) return;
+
+      final user = usersList.current;
+      final index = _pendingSkips.indexWhere((it) => identical(it, user));
+      if (index < 0 || !_endMove(move)) return;
+
+      _pendingSkips.removeAt(index);
+      listening = false;
+      unawaited(
+        skips
+            .addStream(_skipAfterCheck(user))
+            .then((_) => skips.close(), onError: (_) => skips.close()),
+      );
+    }
+
+    skips = StreamController<GameEvent>(
+      onListen: () {
+        listening = true;
+        _takeServerSkip = take;
+        take();
+      },
+      onCancel: () {
+        listening = false;
+        if (_takeServerSkip == take) _takeServerSkip = null;
+      },
+    );
+
+    return skips.stream;
+  }
+
+  /// A word that is being checked is judged by the server too: the skip
+  /// waits for the verdict
+  Stream<GameEvent> _skipAfterCheck(User user) async* {
+    final check = _wordInCheck;
+    if (check != null && await check.future) return;
+
+    yield* _skipMove(user);
   }
 
   /// Ends [move] for good; `false` when it has already ended

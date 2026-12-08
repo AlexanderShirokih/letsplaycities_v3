@@ -19,8 +19,9 @@ class ClassicRules implements MatchRules {
     String word,
     int countryCode,
     int moveTimeMs,
-    Map<int, int> activeCombos,
-  ) => _scoreController.onMoveFinished(owner, word, moveTimeMs, activeCombos);
+    Map<int, int> activeCombos, {
+    int? km,
+  }) => _scoreController.onMoveFinished(owner, word, moveTimeMs, activeCombos);
 
   @override
   TimeoutAction onTimeout(User user) => TimeoutAction.endGame;

@@ -17,13 +17,16 @@ enum TimeoutAction {
 abstract class MatchRules {
   /// Called for every word of [owner] accepted in [moveTimeMs] from the
   /// start of the move. [activeCombos] maps combo type indexes to levels.
+  /// [km] is what a server of a Route game counted for the word, `null` when
+  /// none did.
   void onAccepted(
     User owner,
     String word,
     int countryCode,
     int moveTimeMs,
-    Map<int, int> activeCombos,
-  );
+    Map<int, int> activeCombos, {
+    int? km,
+  });
 
   /// Decides how the move of [user] ends when its time runs out
   TimeoutAction onTimeout(User user);

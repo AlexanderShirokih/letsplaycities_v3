@@ -37,8 +37,9 @@ class _FakeRules implements MatchRules {
     String word,
     int countryCode,
     int moveTimeMs,
-    Map<int, int> activeCombos,
-  ) => accepted.add(word);
+    Map<int, int> activeCombos, {
+    int? km,
+  }) => accepted.add(word);
 
   @override
   TimeoutAction onTimeout(User user) => timeoutAction;
