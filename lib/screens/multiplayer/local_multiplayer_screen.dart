@@ -23,6 +23,10 @@ import 'package:lets_play_cities/utils/error_logger.dart';
 
 import 'searching_hosts_screen.dart';
 
+/// How long a room waits for the pack check, so that a slow network does not
+/// hold the host
+const _checkTimeout = Duration(seconds: 4);
+
 /// Waiting room for local multiplayer games
 class LocalMultiplayerScreen extends StatelessWidget {
   /// Looks for a newer dictionary pack before a room is created or joined, so
@@ -68,7 +72,8 @@ class LocalMultiplayerScreen extends StatelessWidget {
                   child: _ActionsView(
                     isStarting: state is LocalMultiplayerStartingServer,
                     checkDictionary: () =>
-                        checkDictionaryInBackground(checkDictionary),
+                        checkDictionaryInBackground(checkDictionary)
+                            .timeout(_checkTimeout, onTimeout: () {}),
                   ),
                 ),
               ],
@@ -148,13 +153,37 @@ String? _deviceName() {
 }
 
 /// `create game` (or the waiting card instead of it) and `join` cards
-class _ActionsView extends StatelessWidget {
+class _ActionsView extends StatefulWidget {
   final bool isStarting;
 
-  /// Looks for a newer dictionary pack, without waiting for it
-  final void Function() checkDictionary;
+  /// Looks for a newer dictionary pack, so that the host and the guests of a
+  /// room play on one
+  final Future<void> Function() checkDictionary;
 
   const _ActionsView({required this.isStarting, required this.checkDictionary});
+
+  @override
+  State<_ActionsView> createState() => _ActionsViewState();
+}
+
+class _ActionsViewState extends State<_ActionsView> {
+  /// The pack check of a tap is running; another tap waits for it
+  bool _checking = false;
+
+  bool get isStarting => widget.isStarting;
+
+  /// Runs [action] after the pack check, once at a time
+  Future<void> _afterCheck(void Function() action) async {
+    if (_checking) return;
+
+    _checking = true;
+    try {
+      await widget.checkDictionary();
+    } finally {
+      _checking = false;
+    }
+    if (mounted) action();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -177,10 +206,8 @@ class _ActionsView extends StatelessWidget {
             title: t.multiplayer.createGame,
             illustration: AppGlyph.phone,
             action: AppGlyph.plus,
-            onTap: () {
-              checkDictionary();
-              bloc.add(const LocalMultiplayerCreate());
-            },
+            onTap: () =>
+                _afterCheck(() => bloc.add(const LocalMultiplayerCreate())),
           ),
         const SizedBox(height: 16),
         _ActionCard(
@@ -196,8 +223,9 @@ class _ActionsView extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => SearchingHostsScreen()),
               ).then((selectedHost) {
                 if (selectedHost != null && context.mounted) {
-                  checkDictionary();
-                  bloc.add(LocalMultiplayerConnect(selectedHost));
+                  _afterCheck(
+                    () => bloc.add(LocalMultiplayerConnect(selectedHost)),
+                  );
                 }
               }),
         ),

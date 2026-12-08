@@ -145,6 +145,39 @@ void main() {
     expect(checks, 1);
   });
 
+  testWidgets('the room is created after the pack check has finished', (
+    tester,
+  ) async {
+    final check = Completer<void>();
+    await tester.pumpWidget(_app(checkDictionary: () => check.future));
+
+    await tester.tap(find.text('Создать игру'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Ждём соперника'), findsNothing);
+
+    check.complete();
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Ждём соперника'), findsOneWidget);
+  });
+
+  testWidgets('a slow pack check does not hold the host for long', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(checkDictionary: () => Completer<void>().future),
+    );
+
+    await tester.tap(find.text('Создать игру'));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
+
+    expect(find.text('Ждём соперника'), findsOneWidget);
+  });
+
   testWidgets('leaving the waiting room of a hosted game stops the host', (
     tester,
   ) async {
