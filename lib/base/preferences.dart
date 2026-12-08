@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:lets_play_cities/base/dictionary.dart';
 import 'package:lets_play_cities/base/game/game_config.dart';
 import 'package:lets_play_cities/base/scoring.dart';
@@ -88,6 +89,9 @@ abstract class GamePreferences {
   GameVariant get gameVariant;
 
   set gameVariant(GameVariant variant);
+
+  /// Tells when [gameVariant] changes, whichever screen changes it
+  ValueListenable<GameVariant> get gameVariantListenable;
 
   /// Country codes of the last applied cities filters, the latest first,
   /// at most [maxRecentCountries]
@@ -224,9 +228,17 @@ class SharedPreferencesGamePrefs extends GamePreferences {
     orElse: () => GameVariant.classic,
   );
 
+  late final _gameVariantChanges = ValueNotifier<GameVariant>(gameVariant);
+
   @override
-  set gameVariant(GameVariant variant) =>
-      _prefs.setString('gameVariant', variant.name);
+  ValueListenable<GameVariant> get gameVariantListenable =>
+      _gameVariantChanges;
+
+  @override
+  set gameVariant(GameVariant variant) {
+    _prefs.setString('gameVariant', variant.name);
+    _gameVariantChanges.value = variant;
+  }
 
   @override
   List<int> get recentCountries => [

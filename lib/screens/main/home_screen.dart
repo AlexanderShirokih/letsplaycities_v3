@@ -95,11 +95,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late GameVariant _variant = context.read<GamePreferences>().gameVariant;
-
   void _pickVariant(GameVariant variant) {
     context.read<GamePreferences>().gameVariant = variant;
-    setState(() => _variant = variant);
   }
 
   @override
@@ -178,7 +175,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 18),
-              VariantSwitch(selected: _variant, onChanged: _pickVariant),
+              // The «Онлайн» screen above this one changes the choice too
+              ValueListenableBuilder<GameVariant>(
+                valueListenable: context
+                    .read<GamePreferences>()
+                    .gameVariantListenable,
+                builder: (context, variant, _) =>
+                    VariantSwitch(selected: variant, onChanged: _pickVariant),
+              ),
               const SizedBox(height: 14),
               _ComputerCard(onPlay: a.playVsComputer),
               const SizedBox(height: 14),

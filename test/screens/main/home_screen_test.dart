@@ -269,6 +269,18 @@ void main() {
       expect(prefs.gameVariant, GameVariant.classic);
     });
 
+    testWidgets('follows a variant picked on another screen', (tester) async {
+      final prefs = await _prefs();
+      await tester.pumpWidget(_app(_noop, prefs));
+      expect(find.text('Город на последнюю букву предыдущего'), findsOneWidget);
+
+      // The «Онлайн» screen stores its pick while this one stays below it
+      prefs.gameVariant = GameVariant.route;
+      await tester.pump();
+
+      expect(find.text('Очки — километры между городами'), findsOneWidget);
+    });
+
     testWidgets('navigation starts the game with the stored variant', (
       tester,
     ) async {
