@@ -32,7 +32,11 @@ class NetworkInterceptor extends EventHandler {
         // The server normalises the word; its text is the word of record
         verdict.text,
         validLetter: _firstChar,
+        km: verdict.km,
       );
+    } else if (event is Accepted && event.owner is RemotePlayer) {
+      // The kilometres come with the word of the server
+      yield event.clone(km: (event.owner as RemotePlayer).lastWordKm);
     } else if (event is MessageEvent && !_isTrusted(event.owner)) {
       _gameClient.sendChat(event.message);
       yield event;

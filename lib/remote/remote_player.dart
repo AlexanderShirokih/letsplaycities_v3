@@ -17,8 +17,17 @@ class RemotePlayer extends User {
         isTrusted: true,
       );
 
+  /// The kilometres the server counted for the word of the last move, `null`
+  /// when it counted none
+  int? lastWordKm;
+
   @override
-  Future<String> onCreateWord(String firstChar) => _game.nextOpponentWord();
+  Future<String> onCreateWord(String firstChar) async {
+    final next = await _game.nextOpponentWord();
+    lastWordKm = next.km;
+
+    return next.word;
+  }
 
   /// Leaves the game unless it is over; the shared connection stays open
   @override

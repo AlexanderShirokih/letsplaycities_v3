@@ -64,11 +64,22 @@ class RemoteGameClient {
   /// server welcomed.
   Future<LpsUser> connect() async => _me = await _connection.ensureConnected();
 
-  /// Enters the queue of random matching
-  Future<void> find() => _sendWhenConnected(const Find());
+  /// `true` when the server of the open connection hosts games of Route
+  bool get serverHasRoute => _connection.serverHasRoute;
 
-  /// Invites friend [userId]
-  Future<void> invite(int userId) => _sendWhenConnected(Invite(userId));
+  /// Enters the queue of random matching for games of [variant]. Asking for
+  /// another variant from the queue moves to its queue. A LAN host plays its
+  /// own variant, so a LAN client names none.
+  Future<void> find([GameVariant variant = GameVariant.classic]) =>
+      _sendWhenConnected(
+        Find(variant: isLocal ? GameVariant.classic : variant),
+      );
+
+  /// Invites friend [userId] to a game of [variant]
+  Future<void> invite(
+    int userId, [
+    GameVariant variant = GameVariant.classic,
+  ]) => _sendWhenConnected(Invite(userId, variant: variant));
 
   /// Answers the invitation of [userId]. A decline starts no game, so a
   /// match that crosses an earlier cancel is still left.
@@ -194,6 +205,7 @@ class RemoteGameClient {
 
     return GameConfig(
       gameMode: isLocal ? GameMode.multiplayer : GameMode.network,
+      variant: match.variant,
       usersListOverride: UsersList(
         match.youStart ? [owner, opponent] : [opponent, owner],
       ),
@@ -239,9 +251,10 @@ class RemoteGame {
   /// Chat messages and the end of the game, kept until the game reads them
   final _events = StreamController<GameEvent>();
 
-  /// Words of the opponent that no move has taken yet
-  final _opponentWords = <String>[];
-  Completer<String>? _nextWord;
+  /// Words of the opponent that no move has taken yet, with the kilometres
+  /// the server counted for them in a game of Route
+  final _opponentWords = <({String word, int? km})>[];
+  Completer<({String word, int? km})>? _nextWord;
 
   final _ended = Completer<void>();
   final _subscriptions = <StreamSubscription<Object?>>[];
@@ -272,24 +285,34 @@ class RemoteGame {
 
   void _onMessage(ServerGameMessage message) {
     switch (message) {
-      case WordResultMsg(:final by, :final text, :final status)
+      case WordResultMsg(:final by, :final text, :final status, :final km)
           when by == _opponentId && status == WordStatus.accepted:
-        _addOpponentWord(text);
+        _addOpponentWord(text, km);
+      case SkipMsg(:final by) when by == _opponentId:
+        _events.add(MoveTimedOut(_opponent));
+      case SkipMsg(:final by) when by == _me:
+        _events.add(MoveTimedOut(_owner));
       case ChatIn(:final by, :final text)
           when by == _opponentId && _owner.isMessagesAllowed:
         _events.add(MessageEvent(text, _opponent));
-      case GameOver(:final reason, :final loser):
+      case GameOver(:final reason, :final loser, :final km):
         _end(
-          OnMoveFinished(switch (reason) {
-            GameOverReason.timeout => MoveFinishType.timeout,
-            GameOverReason.surrender => MoveFinishType.surrender,
-            GameOverReason.routeCompleted => MoveFinishType.routeCompleted,
-            // Only the connection that another device ousted hears that its
-            // own user left
-            GameOverReason.opponentLeft when loser == _me =>
-              MoveFinishType.replaced,
-            GameOverReason.opponentLeft => MoveFinishType.disconnected,
-          }, loser == _opponentId ? _opponent : _owner),
+          OnMoveFinished(
+            switch (reason) {
+              GameOverReason.timeout => MoveFinishType.timeout,
+              GameOverReason.surrender => MoveFinishType.surrender,
+              GameOverReason.routeCompleted => MoveFinishType.routeCompleted,
+              // Only the connection that another device ousted hears that its
+              // own user left
+              GameOverReason.opponentLeft when loser == _me =>
+                MoveFinishType.replaced,
+              GameOverReason.opponentLeft => MoveFinishType.disconnected,
+            },
+            loser == _opponentId ? _opponent : _owner,
+            // Nobody lost a route of equal kilometres
+            isDraw: reason == GameOverReason.routeCompleted && loser == 0,
+            km: km == null ? null : _kmByUser(km),
+          ),
         );
       case ProtocolError(code: ProtocolError.replaced):
         // Another device signed in: the server counts the game as lost
@@ -301,23 +324,34 @@ class RemoteGame {
     }
   }
 
-  void _addOpponentWord(String word) {
+  /// The kilometres of a game of Route by the users of this game
+  Map<User, int> _kmByUser(Map<int, int> km) {
+    final result = Map<User, int>.identity();
+    if (km[_me] case final own?) result[_owner] = own;
+    if (km[_opponentId] case final other?) result[_opponent] = other;
+
+    return result;
+  }
+
+  void _addOpponentWord(String word, int? km) {
     final next = _nextWord;
+    final entry = (word: word, km: km);
     if (next != null) {
       _nextWord = null;
-      next.complete(word);
+      next.complete(entry);
     } else {
-      _opponentWords.add(word);
+      _opponentWords.add(entry);
     }
   }
 
-  /// The next word that the server accepted from the opponent
-  Future<String> nextOpponentWord() {
+  /// The next word that the server accepted from the opponent, with the
+  /// kilometres it counted for it in a game of Route
+  Future<({String word, int? km})> nextOpponentWord() {
     if (_opponentWords.isNotEmpty) {
       return Future.value(_opponentWords.removeAt(0));
     }
 
-    return (_nextWord ??= Completer<String>()).future;
+    return (_nextWord ??= Completer<({String word, int? km})>()).future;
   }
 
   /// The connection is gone: the server counts the game as lost

@@ -72,6 +72,32 @@ void main() {
       expect(connection.sent, [const Find()]);
     });
 
+    test('find and invite carry the variant of Route', () async {
+      await client.find(GameVariant.route);
+      await client.invite(3, GameVariant.route);
+
+      expect(connection.sent, [
+        const Find(variant: GameVariant.route),
+        const Invite(3, variant: GameVariant.route),
+      ]);
+    });
+
+    test('a LAN client names no variant: the host plays its own', () async {
+      final lan = RemoteGameClient(connection, isLocal: true);
+
+      await lan.find(GameVariant.route);
+
+      expect(connection.sent, [const Find()]);
+    });
+
+    test('the client tells whether the server hosts Route', () async {
+      await client.connect();
+      expect(client.serverHasRoute, isFalse);
+
+      connection.serverFeatures = const ['route'];
+      expect(client.serverHasRoute, isTrue);
+    });
+
     test('invite, reply and cancel go over the connection', () async {
       await client.invite(3);
       await client.reply(4, false);
