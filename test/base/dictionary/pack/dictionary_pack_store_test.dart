@@ -45,7 +45,8 @@ void main() {
     final pack = await DictionaryPackStore.selected();
 
     expect(pack.version, embeddedVersion);
-    expect(pack.file('geo.bin'), isNot([1, 2, 3]));
+    // The test pack has a single city
+    expect(pack.file('cities.db2').length, greaterThan(1000));
   });
 
   test('ignores and removes a damaged downloaded pack', () async {

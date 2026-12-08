@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
+import '../../geo/geo_test_data.dart';
 import '../impl/dictionary_test_files.dart';
 
 /// Builds a `data-N.lpspack` the way `lps-pack` does, with small contents.
@@ -20,8 +21,9 @@ Uint8List buildPack({
   Map<String, String> hashes = const {},
   Map<String, Object?> manifestExtra = const {},
 }) {
+  final cityMap = cities ?? {'тестоград': 91};
   final content = <String, List<int>?>{
-    'cities.db2': buildDictionaryFile(version, cities ?? {'тестоград': 91}),
+    'cities.db2': buildDictionaryFile(version, cityMap),
     'exclusions.json': utf8.encode(jsonEncode(exclusions)),
     'countries.json': utf8.encode(
       jsonEncode(
@@ -32,7 +34,10 @@ Uint8List buildPack({
       ),
     ),
     'overrides.json': utf8.encode(jsonEncode(overrides)),
-    'geo.bin': [1, 2, 3],
+    'geo.bin': buildGeoBin(
+      List.filled(cityMap.length, (0, 0)),
+      version: version,
+    ).buffer.asUint8List(),
     ...files,
   };
 

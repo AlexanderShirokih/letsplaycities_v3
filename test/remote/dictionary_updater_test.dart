@@ -9,10 +9,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lets_play_cities/base/dictionary/dictionary_update_period.dart';
 import 'package:lets_play_cities/base/dictionary/impl/dictionary_factory.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/remote/dictionary_updater.dart';
 
 import '../base/dictionary/impl/dictionary_test_files.dart';
+import '../base/dictionary/pack/pack_test_files.dart';
 
 class _FakePrefs implements GamePreferences {
   @override
@@ -25,8 +27,8 @@ class _FakePrefs implements GamePreferences {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Answers `/dictionary` with [meta], or with 404 when it is `null`, and
-/// `/dictionary/<version>.db2` with [dictionaryResponse].
+/// Answers `/pack` with [meta], or with 404 when it is `null`, and
+/// `/pack/<version>.lpspack` with [dictionaryResponse].
 class _FakeServer implements HttpClientAdapter {
   final int latestVersion;
   final Map<String, Object?>? meta;
@@ -43,7 +45,7 @@ class _FakeServer implements HttpClientAdapter {
   ) async {
     requests.add(options.path);
 
-    if (options.path == '/dictionary' && meta != null) {
+    if (options.path == '/pack' && meta != null) {
       return ResponseBody.fromString(
         jsonEncode(meta),
         200,
@@ -52,7 +54,7 @@ class _FakeServer implements HttpClientAdapter {
         },
       );
     }
-    if (options.path == '/dictionary/$latestVersion.db2' &&
+    if (options.path == '/pack/$latestVersion.lpspack' &&
         dictionaryResponse != null) {
       return dictionaryResponse!();
     }
@@ -63,9 +65,14 @@ class _FakeServer implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// A pack of [version] whose only city is [city].
+Uint8List _packWith(int version, String city) =>
+    buildPack(version: version, cities: {city: 91});
+
 /// Describes [bytes] the way the server does.
 Map<String, Object?> _metaOf(int version, List<int> bytes) => {
   'version': version,
+  'format': 1,
   'size': bytes.length,
   'sha256': sha256.convert(bytes).toString(),
 };
@@ -92,8 +99,7 @@ void main() {
   late GamePreferences prefs;
   late Dio http;
 
-  File installed() => File('${supportDir.path}/data-last.db2');
-  File installedMeta() => File('${supportDir.path}/data-last.db2.meta');
+  File installed() => File('${supportDir.path}/data-last.lpspack');
 
   late _FakeServer server;
 
@@ -127,21 +133,20 @@ void main() {
   Future<List<int>> runUpdate() => checkForUpdates().toList();
 
   Future<int> installedVersion() async =>
-      jsonDecode(await installedMeta().readAsString())['version'];
+      DictionaryPack.parse(await installed().readAsBytes()).version;
 
   /// Installs a previously downloaded dictionary one version newer than the
   /// embedded one and returns its bytes.
   Future<List<int>> installPrevious() async {
-    final bytes = buildDictionaryFile(embeddedVersion + 1, {'старгород': 91});
+    final bytes = _packWith(embeddedVersion + 1, 'старгород');
     await installed().writeAsBytes(bytes);
-    await installedMeta().writeAsString('{"version": ${embeddedVersion + 1}}');
     return bytes;
   }
 
   Future<void> expectPreviousKept(List<int> previousBytes) async {
     expect(await installedVersion(), embeddedVersion + 1);
     expect(await installed().readAsBytes(), previousBytes);
-    expect(supportDir.listSync().map((e) => e.path), hasLength(2));
+    expect(supportDir.listSync().map((e) => e.path), hasLength(1));
     final dictionary = await DictionaryFactory().createDictionary();
     expect(dictionary.getAll().keys, ['старгород']);
   }
@@ -162,7 +167,7 @@ void main() {
 
   test('installs a newer dictionary and reports progress up to 100', () async {
     final version = embeddedVersion + 1;
-    serve(version, buildDictionaryFile(version, {'новоград': 91}));
+    serve(version, _packWith(version, 'новоград'));
 
     final progress = await runUpdate();
 
@@ -170,14 +175,14 @@ void main() {
     expect(progress.skip(1), everyElement(inInclusiveRange(0, 100)));
     expect(progress.last, 100);
     expect(await installedVersion(), version);
-    expect(supportDir.listSync(), hasLength(2)); // no leftovers
+    expect(supportDir.listSync(), hasLength(1)); // no leftovers
     final dictionary = await DictionaryFactory().createDictionary();
     expect(dictionary.getAll().keys, ['новоград']);
   });
 
   test('progress reports size', () async {
     final version = embeddedVersion + 1;
-    final bytes = buildDictionaryFile(version, {'новоград': 91});
+    final bytes = _packWith(version, 'новоград');
     serve(version, bytes);
 
     final progress = await runUpdate();
@@ -196,24 +201,24 @@ void main() {
 
     expect(await runUpdate(), [-1]);
 
-    expect(server.requests, ['/dictionary']);
+    expect(server.requests, ['/pack']);
     expect(await DictionaryFactory.latestVersion(), embeddedVersion);
     expect(supportDir.listSync(), isEmpty);
   });
 
   test('does not download a dictionary that is not newer', () async {
-    serve(embeddedVersion, buildDictionaryFile(embeddedVersion, {'а': 91}));
+    serve(embeddedVersion, _packWith(embeddedVersion, 'а'));
 
     await runUpdate();
 
-    expect(server.requests, ['/dictionary']);
+    expect(server.requests, ['/pack']);
     expect(supportDir.listSync(), isEmpty);
   });
 
   test('sha mismatch keeps old dictionary', () async {
     final previous = await installPrevious();
     final version = embeddedVersion + 2;
-    final bytes = buildDictionaryFile(version, {'новоград': 91});
+    final bytes = _packWith(version, 'новоград');
     serve(
       version,
       bytes,
@@ -231,12 +236,48 @@ void main() {
   test('size mismatch keeps old dictionary', () async {
     final previous = await installPrevious();
     final version = embeddedVersion + 2;
-    final bytes = buildDictionaryFile(version, {'новоград': 91});
+    final bytes = _packWith(version, 'новоград');
     serve(
       version,
       bytes,
       meta: {..._metaOf(version, bytes), 'size': bytes.length + 1},
     );
+
+    await runUpdate();
+
+    await expectPreviousKept(previous);
+  });
+
+  test('ignores a pack of a newer format', () async {
+    final version = embeddedVersion + 1;
+    final bytes = _packWith(version, 'новоград');
+    serve(version, bytes, meta: {..._metaOf(version, bytes), 'format': 2});
+
+    expect(await runUpdate(), [-1]);
+
+    expect(server.requests, ['/pack']);
+    expect(supportDir.listSync(), isEmpty);
+  });
+
+  test('sha mismatch of a file inside the pack keeps old pack', () async {
+    final previous = await installPrevious();
+    final version = embeddedVersion + 2;
+    final bytes = buildPack(
+      version: version,
+      hashes: {'exclusions.json': 'ab' * 32},
+    );
+    serve(version, bytes);
+
+    await runUpdate();
+
+    await expectPreviousKept(previous);
+  });
+
+  test('a pack of another version than advertised keeps old pack', () async {
+    final previous = await installPrevious();
+    final version = embeddedVersion + 2;
+    final bytes = _packWith(version + 1, 'новоград');
+    serve(version, bytes);
 
     await runUpdate();
 
@@ -265,7 +306,7 @@ void main() {
 
     test('is written after a successful check', () async {
       final version = embeddedVersion + 1;
-      serve(version, buildDictionaryFile(version, {'новоград': 91}));
+      serve(version, _packWith(version, 'новоград'));
 
       await runUpdate();
 
@@ -288,7 +329,7 @@ void main() {
 
     setUp(() async {
       previous = await installPrevious();
-      next = buildDictionaryFile(embeddedVersion + 2, {'новоград': 91});
+      next = _packWith(embeddedVersion + 2, 'новоград');
     });
 
     test('the dictionary file is missing on the server', () async {

@@ -15,7 +15,7 @@ void main() {
     expect(pack.json(DictionaryPack.countriesFile), [
       {'id': 91, 'name': 'Абхазия'},
     ]);
-    expect(pack.file(DictionaryPack.geoFile), [1, 2, 3]);
+    expect(pack.file(DictionaryPack.geoFile), isNotEmpty);
   });
 
   test('accepts a pack with files the client does not know', () {
