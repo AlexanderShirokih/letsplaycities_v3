@@ -60,7 +60,11 @@ class HomeActions {
       ),
       playWifi: () =>
           push(() => LocalMultiplayerScreen.createNavigationRoute(context)),
-      playOnline: () => push(OnlineGameMasterScreen.createNavigationRoute),
+      playOnline: () => push(
+        () => OnlineGameMasterScreen.createNavigationRoute(
+          variant: context.read<GamePreferences>().gameVariant,
+        ),
+      ),
       openSettings: () =>
           push(() => MaterialPageRoute(builder: (_) => SettingsScreen())),
       openProfile: () => RootScreen.of(context).select(2),

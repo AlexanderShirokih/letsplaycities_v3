@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/remote/bloc/waiting_room_bloc.dart';
 import 'package:lets_play_cities/i18n/strings.g.dart';
 import 'package:lets_play_cities/remote/api_repository.dart';
@@ -117,7 +118,9 @@ class _GameRequestViewState extends State<GameRequestView> {
           ),
           const SizedBox(height: 14),
           Text(
-            t.online.invitesYou(name: name),
+            widget.request.variant == GameVariant.route
+                ? t.route.invitesYou(name: name)
+                : t.online.invitesYou(name: name),
             textAlign: TextAlign.center,
             style: AppText.title.copyWith(color: c.ink),
           ),

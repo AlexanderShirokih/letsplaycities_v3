@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:lets_play_cities/app_config.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/i18n/strings.g.dart';
 import 'package:lets_play_cities/remote/api_repository_factory.dart';
@@ -23,6 +24,9 @@ import '../../remote/fake_game_connection.dart';
 import 'online_fakes.dart';
 
 class _FakePreferences extends Fake implements GamePreferences {
+  @override
+  GameVariant gameVariant = GameVariant.classic;
+
   @override
   bool get onlineChatEnabled => true;
 }
@@ -67,7 +71,10 @@ void main() {
   Widget app(Widget home) => withTranslations(MaterialApp(home: home));
 
   /// Shows the invitation over whatever the app shows
-  Future<void> showRequest(WidgetTester tester) async {
+  Future<void> showRequest(
+    WidgetTester tester, {
+    GameRequest request = _request,
+  }) async {
     // The sheet is as tall as its content
     tester.view.physicalSize = const Size(1200, 2400);
     addTearDown(tester.view.resetPhysicalSize);
@@ -76,7 +83,7 @@ void main() {
     showAppSheet<void>(
       context,
       builder: (_) => GameRequestView(
-        request: _request,
+        request: request,
         connection: connection,
         apiRepositories: apiRepositories,
       ),
@@ -110,6 +117,18 @@ void main() {
     expect(find.text(_t.decline), findsOneWidget);
     expect(find.byType(AppAvatar), findsOneWidget);
     expect(repository.userCalls, [false]);
+  });
+
+  testWidgets('an invitation to Route says so', (tester) async {
+    await pumpPlainApp(tester);
+    await showRequest(
+      tester,
+      request: const GameRequest(2, 'Alice', variant: GameVariant.route),
+    );
+
+    expect(find.text(_t.route.invitesYou(name: 'Alice')), findsOneWidget);
+    expect(find.text(_t.online.invitesYou(name: 'Alice')), findsNothing);
+    expect(find.text(_t.accept), findsOneWidget);
   });
 
   testWidgets('rebuilding the sheet keeps the profile it fetched', (

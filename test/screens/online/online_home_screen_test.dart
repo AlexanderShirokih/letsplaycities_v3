@@ -81,6 +81,9 @@ ClientGameMessage _decodeClient(String data) => switch (data) {
 
 class _FakePreferences extends Fake implements GamePreferences {
   @override
+  GameVariant gameVariant = GameVariant.classic;
+
+  @override
   bool get onlineChatEnabled => true;
 
   @override
@@ -652,6 +655,284 @@ void main() {
       const Find(),
       const Find(),
     ]);
+  });
+
+  testWidgets('the screen looks for a newer dictionary as it opens', (
+    tester,
+  ) async {
+    useFakeConnection();
+    var checks = 0;
+    await tester.pumpWidget(
+      app(
+        RepositoryProvider<RemoteAccount>.value(
+          value: _me,
+          child: OnlineHomeScreen(checkDictionary: () async => checks++),
+        ),
+      ),
+    );
+    await settle(tester);
+
+    expect(checks, 1);
+  });
+
+  testWidgets('a failed dictionary check does not stop the screen', (
+    tester,
+  ) async {
+    useFakeConnection();
+    await tester.pumpWidget(
+      app(
+        RepositoryProvider<RemoteAccount>.value(
+          value: _me,
+          child: OnlineHomeScreen(
+            checkDictionary: () async => throw StateError('offline'),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+
+    expect(find.text(_t.online.connect), findsOneWidget);
+  });
+
+  group('route', () {
+    setUp(() {
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      binding.platformDispatcher.views.first
+        ..physicalSize = const Size(400, 1400)
+        ..devicePixelRatio = 1;
+    });
+
+    tearDown(() {
+      final binding = TestWidgetsFlutterBinding.ensureInitialized();
+      binding.platformDispatcher.views.first
+        ..resetPhysicalSize()
+        ..resetDevicePixelRatio();
+    });
+
+    const dmitry = WaitingPlayer(
+      id: 7,
+      name: 'Дмитрий',
+      variant: GameVariant.classic,
+    );
+    const anna = WaitingPlayer(
+      id: 8,
+      name: 'Анна',
+      variant: GameVariant.classic,
+    );
+    const igor = WaitingPlayer(
+      id: 9,
+      name: 'Игорь',
+      variant: GameVariant.route,
+    );
+
+    _FakePreferences prefs() =>
+        GetIt.instance.get<GamePreferences>() as _FakePreferences;
+
+    // Tall enough for the switch, the search and the players at once
+    Widget routeHome({GameVariant? variant, List<GameConfig>? started}) =>
+        RepositoryProvider<RemoteAccount>.value(
+          value: _me,
+          child: OnlineHomeScreen(
+            variant: variant,
+            clock: () => now,
+            onStarting: (_, config) => started?.add(config),
+          ),
+        );
+
+    Future<FakeGameConnection> queued(
+      WidgetTester tester, {
+      GameVariant variant = GameVariant.route,
+      bool serverHasRoute = true,
+    }) async {
+      final connection = useFakeConnection();
+      if (serverHasRoute) connection.serverFeatures = const ['route'];
+      await tester.pumpWidget(app(routeHome(variant: variant)));
+      await settle(tester);
+      await tester.tap(find.text(_t.online.connect));
+      await settle(tester);
+      connection.receive(const Queued());
+      await settle(tester);
+
+      return connection;
+    }
+
+    testWidgets('the switch starts with the choice of the main screen', (
+      tester,
+    ) async {
+      prefs().gameVariant = GameVariant.route;
+      useFakeConnection();
+      await tester.pumpWidget(app(routeHome()));
+      await settle(tester);
+
+      expect(find.text(_t.route.hintRoute), findsOneWidget);
+      expect(find.text(_t.route.hintClassic), findsNothing);
+    });
+
+    testWidgets('a tap on a segment stores the choice', (tester) async {
+      useFakeConnection();
+      await tester.pumpWidget(app(routeHome(variant: GameVariant.classic)));
+      await settle(tester);
+
+      await tester.tap(find.text(_t.route.variantRoute));
+      await settle(tester);
+
+      expect(prefs().gameVariant, GameVariant.route);
+      expect(find.text(_t.route.hintRoute), findsOneWidget);
+    });
+
+    testWidgets('the search names the rules and asks for them', (tester) async {
+      final connection = await queued(tester);
+
+      expect(connection.sent, [const Find(variant: GameVariant.route)]);
+      expect(find.text(_t.online.awaitingForOpp), findsOneWidget);
+      // The segment and the line of the search
+      expect(find.text(_t.route.variantRoute), findsNWidgets(2));
+    });
+
+    testWidgets('a pick in the queue moves to the other queue', (tester) async {
+      final connection = await queued(tester);
+
+      await tester.tap(find.text(_t.route.variantClassic).first);
+      await settle(tester);
+
+      expect(connection.sent, [
+        const Find(variant: GameVariant.route),
+        const Find(),
+      ]);
+      expect(prefs().gameVariant, GameVariant.classic);
+    });
+
+    testWidgets('one waiting player shows with the hint', (tester) async {
+      final connection = await queued(tester);
+
+      connection.receive(const Waiting([dmitry]));
+      await settle(tester);
+
+      expect(find.text(_t.route.waitingTitle), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('Дмитрий'), findsOneWidget);
+      expect(find.text(_t.route.play), findsOneWidget);
+      expect(find.text(_t.route.waitingHint), findsOneWidget);
+      // Nothing but the search while it runs
+      expect(find.text(_t.online.friendsTab), findsNothing);
+    });
+
+    testWidgets('three waiting players show two rows and «Ещё 1»', (
+      tester,
+    ) async {
+      final connection = await queued(tester);
+
+      connection.receive(const Waiting([dmitry, anna, igor]));
+      await settle(tester);
+
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('Дмитрий'), findsOneWidget);
+      expect(find.text('Анна'), findsOneWidget);
+      expect(find.text('Игорь'), findsNothing);
+      expect(find.text(_t.route.moreWaiting(n: 1)), findsOneWidget);
+      expect(find.text(_t.route.waitingHint), findsNothing);
+
+      await tester.tap(find.text(_t.route.moreWaiting(n: 1)));
+      await settle(tester);
+
+      expect(find.text('Игорь'), findsOneWidget);
+      expect(find.text(_t.route.moreWaiting(n: 1)), findsNothing);
+    });
+
+    testWidgets('an empty list removes the block', (tester) async {
+      final connection = await queued(tester);
+      connection.receive(const Waiting([dmitry]));
+      await settle(tester);
+
+      connection.receive(const Waiting([]));
+      await settle(tester);
+
+      expect(find.text(_t.route.waitingTitle), findsNothing);
+    });
+
+    testWidgets('«Играть» finds in the mode of the player, not stored', (
+      tester,
+    ) async {
+      final connection = await queued(tester);
+      connection.receive(const Waiting([dmitry]));
+      await settle(tester);
+
+      await tester.tap(find.text(_t.route.play));
+      await settle(tester);
+
+      expect(connection.sent.last, const Find());
+      expect(prefs().gameVariant, GameVariant.classic);
+      // The segment follows the game
+      expect(find.text(_t.route.hintClassic), findsOneWidget);
+    });
+
+    testWidgets('a server without route: classic, route off, a hint', (
+      tester,
+    ) async {
+      prefs().gameVariant = GameVariant.route;
+      final connection = await queued(tester, serverHasRoute: false);
+
+      expect(connection.sent, isEmpty);
+      expect(find.text(_t.route.unavailableOnline), findsNWidgets(2));
+      expect(find.text(_t.route.playClassic), findsOneWidget);
+      // The stored choice stays
+      expect(prefs().gameVariant, GameVariant.route);
+
+      // The segment of Route does not answer
+      await tester.tap(find.text(_t.route.variantRoute));
+      await settle(tester);
+      expect(prefs().gameVariant, GameVariant.route);
+
+      await tester.tap(find.text(_t.route.playClassic));
+      await settle(tester);
+
+      expect(connection.sent, [const Find()]);
+      expect(prefs().gameVariant, GameVariant.route);
+    });
+
+    testWidgets('an invitation goes out in the rules on the switch', (
+      tester,
+    ) async {
+      final connection = useFakeConnection()..serverFeatures = const ['route'];
+      repository.friendEntries = [
+        friendEntry(
+          2,
+          'Пётр',
+          FriendStatus.friends,
+          lastSeenAt: DateTime.now(),
+        ),
+      ];
+      await tester.pumpWidget(app(routeHome(variant: GameVariant.route)));
+      await settle(tester);
+
+      await tester.tap(find.text(_t.online.inviteShort));
+      await settle(tester);
+
+      expect(connection.sent, [const Invite(2, variant: GameVariant.route)]);
+    });
+
+    testWidgets('outdated says the friend has an old version', (tester) async {
+      final connection = useFakeConnection()..serverFeatures = const ['route'];
+      await tester.pumpWidget(
+        app(
+          RepositoryProvider<RemoteAccount>.value(
+            value: _me,
+            child: OnlineHomeScreen(
+              variant: GameVariant.route,
+              initialEvent: InvitePressed(lpsUser(2, 'Пётр')),
+              clock: () => now,
+              onStarting: (_, _) {},
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+
+      connection.receive(const InviteStatus(2, InviteStatusKind.outdated));
+      await settle(tester);
+
+      expect(find.text(_t.online.invitationResult.outdated), findsOneWidget);
+    });
   });
 }
 

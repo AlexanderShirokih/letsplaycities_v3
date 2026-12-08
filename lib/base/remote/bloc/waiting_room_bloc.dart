@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lets_play_cities/base/bloc/sequential_event_mapping.dart';
 import 'package:lets_play_cities/base/game/game_config.dart';
@@ -24,7 +25,11 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
   final DateTime Function() _clock;
 
   /// The rules of the games that a find or an invitation asks for
-  GameVariant _variant;
+  final ValueNotifier<GameVariant> _variantNotifier;
+
+  GameVariant get _variant => _variantNotifier.value;
+
+  set _variant(GameVariant variant) => _variantNotifier.value = variant;
 
   /// `true` once the server of the connection turned out to host no games of
   /// Route
@@ -35,14 +40,19 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
   WaitingRoomBloc(
     this._gameClient, {
     DateTime Function()? clock,
-    this._variant = GameVariant.classic,
+    GameVariant variant = GameVariant.classic,
   }) : _clock = clock ?? DateTime.now,
+       _variantNotifier = ValueNotifier(variant),
        super(const Idle()) {
     mapEventsSequentially(_mapEventToState);
   }
 
   /// The rules a find or an invitation asks for now
   GameVariant get variant => _variant;
+
+  /// Tells when [variant] changes: a pick of the player changes it before
+  /// the bloc says anything
+  ValueListenable<GameVariant> get variantListenable => _variantNotifier;
 
   /// `true` when the server is known to host no games of Route. Known only
   /// after the first connection.

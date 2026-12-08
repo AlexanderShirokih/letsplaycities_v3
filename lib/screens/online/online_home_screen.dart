@@ -1,18 +1,29 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
+import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/base/remote/bloc/waiting_room_bloc.dart';
 import 'package:lets_play_cities/i18n/strings.g.dart';
 import 'package:lets_play_cities/remote/account.dart';
 import 'package:lets_play_cities/remote/api_repository.dart';
 import 'package:lets_play_cities/remote/api_repository_factory.dart';
+import 'package:lets_play_cities/remote/dictionary_updater.dart';
 import 'package:lets_play_cities/remote/model/lps_user.dart';
 import 'package:lets_play_cities/remote/model/social.dart';
+import 'package:lets_play_cities/remote/protocol/game_messages.dart'
+    show WaitingPlayer;
 import 'package:lets_play_cities/screens/common/design/design.dart';
+import 'package:lets_play_cities/screens/common/variant_switch.dart';
 import 'package:lets_play_cities/screens/online/common_online_widgets.dart';
 import 'package:lets_play_cities/screens/online/friends.dart';
 import 'package:lets_play_cities/screens/online/game_master.dart';
 import 'package:lets_play_cities/screens/online/game_waiting_room_screen.dart';
+import 'package:lets_play_cities/screens/online/waiting_players_block.dart';
 
 /// What a push of an invitation or an invitation from another screen needs
 /// from the open «Онлайн» screen. There is one online bloc per game
@@ -54,17 +65,27 @@ class OnlineHomeScreen extends StatefulWidget {
   /// accepted invitation of a push
   final WaitingRoomEvent? initialEvent;
 
+  /// The rules the screen starts with; the choice stored in the settings,
+  /// the one of the main screen, when not set
+  final GameVariant? variant;
+
   /// Time of the queue timer
   final DateTime Function()? clock;
 
   /// Starts the game; by default pushes the game screen
   final StartGame? onStarting;
 
+  /// Looks for a newer dictionary pack as the screen opens, so that the game
+  /// that follows plays on it; by default the updater of the app does
+  final Future<void> Function()? checkDictionary;
+
   const OnlineHomeScreen({
     super.key,
     this.initialEvent,
+    this.variant,
     @visibleForTesting this.clock,
     @visibleForTesting this.onStarting,
+    @visibleForTesting this.checkDictionary,
   });
 
   @override
@@ -83,6 +104,8 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen>
   late final WaitingRoomBloc _bloc = createWaitingRoomBloc(
     isLocal: false,
     clock: widget.clock,
+    variant:
+        widget.variant ?? GetIt.instance.get<GamePreferences>().gameVariant,
   );
 
   // The cached list has an old online status
@@ -96,6 +119,8 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen>
     WidgetsBinding.instance.addObserver(this);
 
     OnlineHomeHandle._open.add(_handle);
+
+    unawaited(_checkDictionary());
 
     final initial = widget.initialEvent;
     if (initial != null) _bloc.add(initial);
@@ -114,6 +139,42 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) _bloc.add(const AppPaused());
+  }
+
+  /// The player tapped a segment: the choice is the one of the main screen
+  /// too
+  void _pickVariant(GameVariant variant) {
+    GetIt.instance.get<GamePreferences>().gameVariant = variant;
+    _bloc.add(VariantPicked(variant));
+  }
+
+  /// «Играть» of a waiting player: the game of that player, for this game
+  /// only
+  void _joinWaiting(WaitingPlayer player) =>
+      _bloc.add(VariantPicked(player.variant));
+
+  /// An update is optional: whatever goes wrong in it, the games go on with
+  /// the pack they have. It runs here, before the search, not at the start of
+  /// the game, which the clock of the server already runs.
+  Future<void> _checkDictionary() async {
+    try {
+      final custom = widget.checkDictionary;
+      if (custom != null) return await custom();
+
+      final getIt = GetIt.instance;
+      if (!getIt.isRegistered<Dio>()) return;
+
+      await DictionaryUpdater(
+        getIt.get<GamePreferences>(),
+        getIt.get<Dio>(),
+      ).checkForUpdates().drain<void>();
+    } catch (e, s) {
+      developer.log(
+        'Dictionary update failed: $e',
+        name: 'OnlineHomeScreen',
+        stackTrace: s,
+      );
+    }
   }
 
   /// Closes everything above this screen
@@ -171,12 +232,52 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen>
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                       children: [
+                        ValueListenableBuilder<GameVariant>(
+                          valueListenable: _bloc.variantListenable,
+                          builder: (context, variant, _) =>
+                              BlocBuilder<WaitingRoomBloc, WaitingRoomState>(
+                                builder: (context, state) {
+                                  // An invitation that is sent keeps its
+                                  // rules
+                                  if (state is Inviting) {
+                                    return const SizedBox.shrink();
+                                  }
+
+                                  final unavailable = _bloc.routeUnavailable;
+
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 14),
+                                    child: VariantSwitch(
+                                      selected: unavailable
+                                          ? GameVariant.classic
+                                          : variant,
+                                      routeEnabled: !unavailable,
+                                      routeOffHint: t.route.unavailableOnline,
+                                      onChanged: state is Starting
+                                          ? null
+                                          : _pickVariant,
+                                    ),
+                                  );
+                                },
+                              ),
+                        ),
                         WaitingRoomCard(
+                          showVariant: true,
                           clock: widget.clock,
                           avatar: Builder(
                             builder: (context) =>
                                 lpsUserAvatar(context, account.user, size: 64),
                           ),
+                        ),
+                        // The players of the other queues wait with the search
+                        BlocBuilder<WaitingRoomBloc, WaitingRoomState>(
+                          builder: (context, state) => switch (state) {
+                            Queued(:final waiting) => WaitingPlayersBlock(
+                              players: waiting,
+                              onPlay: _joinWaiting,
+                            ),
+                            _ => const SizedBox.shrink(),
+                          },
                         ),
                         // While an opponent is being looked for or waited
                         // for, nothing else is offered.

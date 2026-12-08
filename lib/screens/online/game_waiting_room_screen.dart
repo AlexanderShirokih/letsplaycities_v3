@@ -19,6 +19,7 @@ import 'package:lets_play_cities/screens/common/design/design.dart';
 import 'package:lets_play_cities/screens/common/error_texts.dart';
 import 'package:lets_play_cities/screens/game/game_screen.dart';
 import 'package:lets_play_cities/screens/online/common_online_widgets.dart';
+import 'package:lets_play_cities/screens/online/waiting_players_block.dart';
 
 /// Starts the game that a match built
 typedef StartGame = void Function(BuildContext context, GameConfig config);
@@ -28,6 +29,7 @@ typedef StartGame = void Function(BuildContext context, GameConfig config);
 WaitingRoomBloc createWaitingRoomBloc({
   required bool isLocal,
   DateTime Function()? clock,
+  GameVariant variant = GameVariant.classic,
 }) {
   final getIt = GetIt.instance;
 
@@ -40,6 +42,7 @@ WaitingRoomBloc createWaitingRoomBloc({
       chatEnabled: getIt.get<GamePreferences>().onlineChatEnabled,
     ),
     clock: clock,
+    variant: variant,
   );
 }
 
@@ -252,7 +255,17 @@ class WaitingRoomCard extends StatelessWidget {
   /// Called after «Отмена» has withdrawn the request
   final VoidCallback? onCancelled;
 
-  const WaitingRoomCard({super.key, this.avatar, this.clock, this.onCancelled});
+  /// Names the rules of the search under «Ищем соперника»; a LAN guest plays
+  /// the rules of the host and has none to name
+  final bool showVariant;
+
+  const WaitingRoomCard({
+    super.key,
+    this.avatar,
+    this.clock,
+    this.onCancelled,
+    this.showVariant = false,
+  });
 
   @override
   Widget build(BuildContext context) =>
@@ -299,15 +312,27 @@ class WaitingRoomCard extends StatelessWidget {
     );
 
     final children = switch (state) {
-      Idle() || Starting() || Failed() || RouteUnavailable() => [find()],
+      Idle() || Starting() || Failed() => [find()],
+      RouteUnavailable() => [
+        note(t.route.unavailableOnline),
+        AppButton(
+          label: t.route.playClassic,
+          icon: AppGlyph.search,
+          size: AppButtonSize.large,
+          expand: true,
+          onPressed: () =>
+              bloc.add(const FindPressed(variant: GameVariant.classic)),
+        ),
+      ],
       Connecting() => [
         AppRadar(size: 120, center: avatar),
         title(t.online.connectingToServer),
         cancel(t.cancel),
       ],
-      Queued(:final since) => [
+      Queued(:final since, :final variant) => [
         AppRadar(size: 176, center: avatar),
         title(t.online.awaitingForOpp),
+        if (showVariant) Center(child: VariantBadge(variant: variant)),
         _QueueTimer(since: since, clock: clock ?? DateTime.now),
         cancel(t.cancel),
       ],
@@ -357,7 +382,8 @@ class WaitingRoomCard extends StatelessWidget {
       InviteStatusKind.offline => results.offline,
       InviteStatusKind.notFriends => results.notFriends,
       InviteStatusKind.blocked => results.blocked,
-      InviteStatusKind.expired || InviteStatusKind.outdated => results.expired,
+      InviteStatusKind.expired => results.expired,
+      InviteStatusKind.outdated => results.outdated,
     };
   }
 }
