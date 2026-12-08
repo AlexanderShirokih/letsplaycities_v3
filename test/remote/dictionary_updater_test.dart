@@ -35,6 +35,9 @@ class _FakeServer implements HttpClientAdapter {
   final ResponseBody Function()? dictionaryResponse;
   final requests = <String>[];
 
+  /// `/pack` answers only when this completes, when it is given
+  Completer<void>? packGate;
+
   _FakeServer(this.latestVersion, this.meta, [this.dictionaryResponse]);
 
   @override
@@ -44,6 +47,8 @@ class _FakeServer implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options.path);
+
+    if (options.path == '/pack') await packGate?.future;
 
     if (options.path == '/pack' && meta != null) {
       return ResponseBody.fromString(
@@ -178,6 +183,38 @@ void main() {
     expect(supportDir.listSync(), hasLength(1)); // no leftovers
     final dictionary = await DictionaryFactory().createDictionary();
     expect(dictionary.getAll().keys, ['новоград']);
+  });
+
+  test('concurrent checks make one update', () async {
+    final version = embeddedVersion + 1;
+    serve(version, _packWith(version, 'новоград'));
+    server.packGate = Completer<void>();
+
+    // The second check comes while the first still waits for the server
+    final first = runUpdate();
+    final second = runUpdate();
+    await pumpEventQueue();
+    server.packGate!.complete();
+    final results = await Future.wait([first, second]);
+
+    expect(server.requests, ['/pack', '/pack/$version.lpspack']);
+    for (final progress in results) {
+      expect(progress.first, -1);
+      expect(progress.last, 100);
+    }
+    expect(await installedVersion(), version);
+    expect(supportDir.listSync(), hasLength(1));
+  });
+
+  test('a check after the update has finished is a new one', () async {
+    final version = embeddedVersion + 1;
+    serve(version, _packWith(version, 'новоград'));
+    await runUpdate();
+
+    prefs.lastDictionaryCheckDate = DateTime.fromMillisecondsSinceEpoch(0);
+
+    expect(await runUpdate(), [-1]);
+    expect(server.requests.where((r) => r == '/pack'), hasLength(2));
   });
 
   test('progress reports size', () async {

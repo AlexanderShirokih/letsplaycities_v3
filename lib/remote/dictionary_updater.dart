@@ -33,7 +33,7 @@ class DictionaryUpdater {
       return Stream.empty();
     }
 
-    return _fetchUpdates(now)
+    return _shared(now)
         .handleError(
           (_) {}, // Eat SocketExceptions
           test: (error) => error is RemoteException,
@@ -43,6 +43,53 @@ class DictionaryUpdater {
         // reach one.
         .distinct();
   }
+
+  /// The update that runs in this process, `null` while none does
+  static _RunningUpdate? _running;
+
+  /// Every check that comes while an update runs listens to that one: two
+  /// downloads would write the same temporary file. The update stops when the
+  /// last of its listeners cancels.
+  Stream<int> _shared(DateTime checkTime) => Stream<int>.multi((listener) {
+    var update = _running;
+
+    if (update == null) {
+      final started = update = _running = _RunningUpdate();
+      started.listeners.add(listener);
+      started.source = _fetchUpdates(checkTime).listen(
+        (percent) {
+          started.last = percent;
+          for (final each in started.listeners.toList()) {
+            each.addSync(percent);
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          for (final each in started.listeners.toList()) {
+            each.addErrorSync(error, stackTrace);
+          }
+        },
+        onDone: () {
+          if (_running == started) _running = null;
+          for (final each in started.listeners.toList()) {
+            each.closeSync();
+          }
+        },
+      );
+    } else {
+      update.listeners.add(listener);
+      final last = update.last;
+      if (last != null) listener.addSync(last);
+    }
+
+    final joined = update;
+    listener.onCancel = () async {
+      joined.listeners.remove(listener);
+      if (joined.listeners.isNotEmpty) return;
+
+      if (_running == joined) _running = null;
+      await joined.source?.cancel();
+    };
+  });
 
   Stream<int> _fetchUpdates(DateTime checkTime) async* {
     yield -1; // Begin fetching updates
@@ -167,6 +214,15 @@ class DictionaryUpdater {
       throw RemoteException('Dictionary description is invalid: $e');
     }
   }
+}
+
+/// An update that checks of the process share
+class _RunningUpdate {
+  final listeners = <MultiStreamController<int>>[];
+  StreamSubscription<int>? source;
+
+  /// The last progress, for a check that joins later
+  int? last;
 }
 
 /// Version, size and SHA-256 of a pack file on the server.
