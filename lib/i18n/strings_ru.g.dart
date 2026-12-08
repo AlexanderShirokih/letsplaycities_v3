@@ -197,6 +197,9 @@ class Translations$route$ru {
 	/// ru: 'Очки — километры между городами'
 	String get hintRoute => 'Очки — километры между городами';
 
+	/// ru: 'Только классика'
+	String get classicOnly => 'Только классика';
+
 	/// ru: 'Город на букву'
 	String get letterCaption => 'Город на букву';
 

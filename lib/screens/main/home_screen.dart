@@ -97,6 +97,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _variant = variant);
   }
 
+  /// Network games are classic only for now, whichever variant is picked
+  String? _networkCaption(Translations t) =>
+      _variant == GameVariant.route ? t.route.classicOnly : null;
+
   @override
   Widget build(BuildContext context) {
     final a = widget.actions ?? HomeActions.navigation(context);
@@ -201,6 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: c.sky,
                               art: HomeArt.wifi,
                               label: t.home.wifi,
+                              caption: _networkCaption(t),
                               onTap: a.playWifi,
                             ),
                           ),
@@ -210,6 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: c.yellow,
                               art: HomeArt.online,
                               label: t.home.online,
+                              caption: _networkCaption(t),
                               onTap: a.playOnline,
                             ),
                           ),
@@ -495,6 +501,9 @@ class _ModeTile extends StatelessWidget {
   final Color color;
   final HomeArt art;
   final String label;
+
+  /// A smaller line under [label]
+  final String? caption;
   final double fontSize;
   final VoidCallback onTap;
 
@@ -503,6 +512,7 @@ class _ModeTile extends StatelessWidget {
     required this.art,
     required this.label,
     required this.onTap,
+    this.caption,
     this.fontSize = 16,
   });
 
@@ -513,7 +523,7 @@ class _ModeTile extends StatelessWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: label,
+      label: caption == null ? label : '$label, $caption',
       onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -527,15 +537,30 @@ class _ModeTile extends StatelessWidget {
                 padding: const EdgeInsets.all(14),
                 child: Align(
                   alignment: Alignment.bottomLeft,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.title.copyWith(
-                      fontSize: fontSize,
-                      height: 1.15,
-                      color: c.shadow,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.title.copyWith(
+                          fontSize: fontSize,
+                          height: 1.15,
+                          color: c.shadow,
+                        ),
+                      ),
+                      if (caption != null)
+                        Text(
+                          caption!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.small.copyWith(
+                            color: c.shadow.withValues(alpha: 0.7),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

@@ -226,6 +226,35 @@ void main() {
     expect(find.text('М'), findsNothing);
   });
 
+  group('network tiles caption', () {
+    testWidgets('says classic only under the route variant', (tester) async {
+      await tester.pumpWidget(
+        _app(_noop, await _prefs({'gameVariant': 'route'})),
+      );
+
+      // «Онлайн» and «Wi-Fi»
+      expect(find.text('Только классика'), findsNWidgets(2));
+    });
+
+    testWidgets('is absent under the classic variant', (tester) async {
+      await tester.pumpWidget(_app(_noop, await _prefs()));
+
+      expect(find.text('Только классика'), findsNothing);
+    });
+
+    testWidgets('follows the switch', (tester) async {
+      await tester.pumpWidget(_app(_noop, await _prefs()));
+
+      await tester.tap(find.text('Маршрут'));
+      await tester.pump();
+      expect(find.text('Только классика'), findsNWidgets(2));
+
+      await tester.tap(find.text('Классика'));
+      await tester.pump();
+      expect(find.text('Только классика'), findsNothing);
+    });
+  });
+
   group('variant switch', () {
     testWidgets('shows Classic selected by default', (tester) async {
       await tester.pumpWidget(_app(_noop, await _prefs()));
