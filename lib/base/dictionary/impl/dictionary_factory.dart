@@ -26,7 +26,7 @@ class DictionaryFactory {
       DictionaryPackStore.selected().then((pack) => pack.version);
 
   /// Completes with the pack in [file] unless it is damaged, does not hold a
-  /// complete dictionary and coordinates, or is not of [expectedVersion].
+  /// complete dictionary, coordinates and well-formed JSON files, or is not of [expectedVersion].
   static Future<DictionaryPack> verifyPackFile(
     File file,
     int expectedVersion,
@@ -38,6 +38,8 @@ class DictionaryFactory {
         'Pack version ${pack.version} does not match $expectedVersion',
       );
     }
+
+    pack.validateSchemas();
 
     final dictionary = _DictionaryParser().parseDictionary(
       _bytesOf(pack, DictionaryPack.citiesFile),

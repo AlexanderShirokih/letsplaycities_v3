@@ -56,6 +56,15 @@ void main() {
     expect(downloaded().existsSync(), isFalse);
   });
 
+  test('ignores and removes a pack whose JSON has a wrong shape', () async {
+    await downloaded().writeAsBytes(
+      buildPack(version: embeddedVersion + 1, overrides: <String, Object?>{}),
+    );
+
+    expect((await DictionaryPackStore.selected()).version, embeddedVersion);
+    expect(downloaded().existsSync(), isFalse);
+  });
+
   test('ignores a downloaded pack with a newer format and keeps it', () async {
     await downloaded().writeAsBytes(
       buildPack(version: embeddedVersion + 1, format: 2),

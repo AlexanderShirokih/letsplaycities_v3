@@ -106,6 +106,35 @@ class DictionaryPack {
     return DictionaryPack._(version, format, files);
   }
 
+  /// Checks that the JSON files have the shape their readers rely on, so a
+  /// pack that passes cannot fail later when a game reads it.
+  ///
+  /// Throws [DictionaryPackException] otherwise.
+  void validateSchemas() {
+    try {
+      if (json(exclusionsFile) is! Map) {
+        throw const FormatException('exclusions is not an object');
+      }
+
+      for (final entry in (json(countriesFile) as List<dynamic>)) {
+        final country = entry as Map<String, dynamic>;
+        country['name'] as String;
+        country['id'] as int;
+      }
+
+      for (final entry in (json(overridesFile) as List<dynamic>)) {
+        final group = entry as Map<String, dynamic>;
+        group['target'] as int;
+        (group['locales'] as List<dynamic>).cast<String>().toList();
+        (group['cities'] as List<dynamic>).cast<String>().toList();
+      }
+    } on FormatException catch (e) {
+      throw DictionaryPackException('JSON files are malformed: $e');
+    } on TypeError catch (e) {
+      throw DictionaryPackException('JSON files are malformed: $e');
+    }
+  }
+
   /// Raw content of the pack file [name], one of the `*File` constants
   Uint8List file(String name) => _files[name]!;
 

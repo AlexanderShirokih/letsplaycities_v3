@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lets_play_cities/base/dictionary/impl/dictionary_factory.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
 
 import '../pack/pack_test_files.dart';
 import 'dictionary_test_files.dart';
@@ -63,6 +64,18 @@ void main() {
       expect(dictionary.getAll(), contains('москва'));
     },
   );
+
+  test('does not verify a pack whose JSON has a wrong shape', () async {
+    final file = downloaded();
+    await file.writeAsBytes(
+      buildPack(version: embeddedVersion + 1, overrides: <String, Object?>{}),
+    );
+
+    await expectLater(
+      DictionaryFactory.verifyPackFile(file, embeddedVersion + 1),
+      throwsA(isA<DictionaryPackException>()),
+    );
+  });
 
   test('reloads the dictionary after the cache is invalidated', () async {
     final first = await DictionaryFactory().createDictionary();

@@ -51,7 +51,7 @@ class DictionaryPackStore {
     }
 
     try {
-      return DictionaryPack.parse(await file.readAsBytes());
+      return DictionaryPack.parse(await file.readAsBytes())..validateSchemas();
     } on DictionaryPackException catch (e) {
       // A pack of a newer format may be fine for a newer app, leave it
       if (!e.unsupportedFormat) await _tryDelete(file);
