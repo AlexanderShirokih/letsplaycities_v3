@@ -134,6 +134,10 @@ class GameSession {
 
         if (event is OnMoveFinished &&
             event.endType != MoveFinishType.completed) {
+          // The end of the game follows the moves the server counted before
+          await _untilSettled();
+          if (!_gameRunning) return;
+
           _pendingFinish ??= event;
         }
 
@@ -162,6 +166,44 @@ class GameSession {
   /// not been skipped yet. A skip waits here for the move of its user, so
   /// that it is not lost when it comes between two moves.
   final _pendingSkips = <User>[];
+
+  /// Wakes [_untilSettled] when a move begins
+  final _settleWaiters = <Completer<void>>[];
+
+  /// Waits until the moves that the server already counted are applied: every
+  /// pending skip is taken and no word of the previous move is in check. Gives
+  /// up after [settleTimeout], so a server that contradicts itself cannot
+  /// keep the game from ending.
+  Future<void> _untilSettled() async {
+    final deadline = Stopwatch()..start();
+    while (_gameRunning && !_isSettled && deadline.elapsed < settleTimeout) {
+      final woken = Completer<void>();
+      _settleWaiters.add(woken);
+      await woken.future.timeout(
+        settleTimeout - deadline.elapsed,
+        onTimeout: () {},
+      );
+    }
+  }
+
+  /// Every move of the server is applied and the running move has not
+  /// begun a check yet
+  bool get _isSettled =>
+      _pendingSkips.isEmpty && !_skipInFlight && _wordInCheck == null;
+
+  /// A skip was taken by its move, which has not ended yet
+  bool _skipInFlight = false;
+
+  void _wakeSettleWaiters() {
+    final waiters = _settleWaiters.toList();
+    _settleWaiters.clear();
+    for (final waiter in waiters) {
+      if (!waiter.isCompleted) waiter.complete();
+    }
+  }
+
+  /// How long the end of the game waits for the moves before it
+  static const settleTimeout = Duration(seconds: 3);
 
   /// Looks for a pending skip of the user of the running move; set while a
   /// move listens to [_serverSkipsOf]
@@ -319,6 +361,8 @@ class GameSession {
 
       final move = ++_moveIndex;
       _wordInCheck = null;
+      _skipInFlight = false;
+      _wakeSettleWaiters();
 
       OnMoveFinished? finish;
       yield* mergeStreamsWhile(
@@ -440,11 +484,16 @@ class GameSession {
     void take() {
       if (!listening || !_gameRunning) return;
 
-      final user = usersList.current;
-      final index = _pendingSkips.indexWhere((it) => identical(it, user));
-      if (index < 0 || !_endMove(move)) return;
+      // Skips apply in the order the server sent them: the first one waits
+      // for its user even if the user of a later one has the move
+      if (_pendingSkips.isEmpty ||
+          !identical(_pendingSkips.first, usersList.current) ||
+          !_endMove(move)) {
+        return;
+      }
 
-      _pendingSkips.removeAt(index);
+      final user = _pendingSkips.removeAt(0);
+      _skipInFlight = true;
       listening = false;
       unawaited(
         skips
@@ -527,6 +576,7 @@ class GameSession {
     _gameRunning = false;
     _leaveFallback?.cancel();
     turnGate?.cancel();
+    _wakeSettleWaiters();
 
     await usersList.close();
     await _serviceEvents.close();

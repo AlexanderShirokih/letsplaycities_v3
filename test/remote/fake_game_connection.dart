@@ -39,6 +39,10 @@ class FakeGameConnection implements GameConnection {
             lastSeenAt: DateTime(2026),
           );
 
+  /// Called with every message the client sends, after it is recorded: the
+  /// server of the test answers from it with no pause
+  void Function(ClientGameMessage message)? onSend;
+
   /// Makes [send] fail
   bool failSend = false;
 
@@ -72,6 +76,7 @@ class FakeGameConnection implements GameConnection {
     }
 
     sent.add(message);
+    onSend?.call(message);
   }
 
   @override

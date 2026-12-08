@@ -296,7 +296,7 @@ class RemoteGame {
           when by == _opponentId && _owner.isMessagesAllowed:
         _events.add(MessageEvent(text, _opponent));
       case GameOver(:final reason, :final loser, :final km):
-        _end(
+        _endAfterWords(
           OnMoveFinished(
             switch (reason) {
               GameOverReason.timeout => MoveFinishType.timeout,
@@ -348,10 +348,32 @@ class RemoteGame {
   /// kilometres it counted for it in a game of Route
   Future<({String word, int? km})> nextOpponentWord() {
     if (_opponentWords.isNotEmpty) {
-      return Future.value(_opponentWords.removeAt(0));
+      final word = _opponentWords.removeAt(0);
+      final end = _deferredEnd;
+      if (end != null && _opponentWords.isEmpty) {
+        _deferredEnd = null;
+        // After the move that took the word has reached its check
+        Timer.run(() => _end(end));
+      }
+
+      return Future.value(word);
     }
 
     return (_nextWord ??= Completer<({String word, int? km})>()).future;
+  }
+
+  /// The end of the game that waits for the words of the opponent that came
+  /// before it to be taken by their moves
+  OnMoveFinished? _deferredEnd;
+
+  /// Ends the game with [finish] once every word that the server accepted
+  /// before it is taken, so that the end does not cut the last moves off
+  void _endAfterWords(OnMoveFinished finish) {
+    if (_opponentWords.isEmpty) {
+      _end(finish);
+    } else {
+      _deferredEnd ??= finish;
+    }
   }
 
   /// The connection is gone: the server counts the game as lost

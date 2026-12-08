@@ -310,4 +310,76 @@ void main() {
     expect(game.rules.isOver, isTrue);
     expect(game.result, isNull);
   });
+
+  group('messages that arrive back to back', () {
+    test('a skip followed by the end of the game still counts', () async {
+      final game = await _NetworkGame.start();
+      addTearDown(game.close);
+
+      // 30 moves and the end of the game, all in one burst
+      for (var i = 0; i < 15; i++) {
+        game.connection.receive(const SkipMsg(_me));
+        game.connection.receive(const SkipMsg(_opponentId));
+      }
+      game.connection.receive(
+        const GameOver(
+          reason: GameOverReason.routeCompleted,
+          loser: _opponentId,
+          words: 30,
+          durationSec: 500,
+          km: {_me: 9000, _opponentId: 11000},
+        ),
+      );
+      await _NetworkGame.settle(const Duration(milliseconds: 400));
+
+      expect(game.rules.state.movesDone, 30);
+      expect(game.result?.finishType, MoveFinishType.routeCompleted);
+    });
+
+    test('a word of the opponent followed by the end still counts', () async {
+      final game = await _NetworkGame.start(youStart: false);
+      addTearDown(game.close);
+
+      game.connection
+        ..receive(WordResultMsg(_opponentId, 'аба', WordStatus.accepted, km: 7))
+        ..receive(
+          const GameOver(
+            reason: GameOverReason.routeCompleted,
+            loser: 0,
+            words: 1,
+            durationSec: 5,
+            km: {_me: 0, _opponentId: 7},
+          ),
+        );
+      await _NetworkGame.settle(const Duration(milliseconds: 400));
+
+      expect(game.rules.state.movesDone, 1);
+      expect(game.result, isNotNull);
+    });
+
+    test('an accepted word and two skips are all applied', () async {
+      final game = await _NetworkGame.start();
+      addTearDown(game.close);
+      // The server answers the word with its verdict and the skips of both
+      // players at once
+      game.connection.onSend = (message) {
+        if (message is! WordMsg) return;
+
+        game.connection
+          ..receive(WordResultMsg(_me, message.text, WordStatus.accepted))
+          ..receive(const SkipMsg(_opponentId))
+          ..receive(const SkipMsg(_me));
+      };
+
+      game.session.deliverUserInput('аба');
+      await _NetworkGame.settle(const Duration(milliseconds: 400));
+
+      expect(game.rules.state.legs.map((leg) => leg.skipped), [
+        false,
+        true,
+        true,
+      ]);
+      expect(game.session.usersList.current, same(game.opponent));
+    });
+  });
 }
