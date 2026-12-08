@@ -231,8 +231,7 @@ class SharedPreferencesGamePrefs extends GamePreferences {
   late final _gameVariantChanges = ValueNotifier<GameVariant>(gameVariant);
 
   @override
-  ValueListenable<GameVariant> get gameVariantListenable =>
-      _gameVariantChanges;
+  ValueListenable<GameVariant> get gameVariantListenable => _gameVariantChanges;
 
   @override
   set gameVariant(GameVariant variant) {

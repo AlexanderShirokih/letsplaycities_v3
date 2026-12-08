@@ -22,13 +22,17 @@ class FindPressed extends WaitingRoomEvent {
 /// The player picked the rules of the games to look for or to invite to.
 /// While the player waits in the queue, the search moves to the queue of
 /// [variant]: the timer goes on.
+///
+/// A pick that is [once] is for the search that runs: when it ends, the bloc
+/// goes back to the variant of the last pick that was not.
 class VariantPicked extends WaitingRoomEvent {
   final GameVariant variant;
+  final bool once;
 
-  const VariantPicked(this.variant);
+  const VariantPicked(this.variant, {this.once = false});
 
   @override
-  List<Object?> get props => [variant];
+  List<Object?> get props => [variant, once];
 }
 
 /// Invites [friend] to a game of the variant the bloc has

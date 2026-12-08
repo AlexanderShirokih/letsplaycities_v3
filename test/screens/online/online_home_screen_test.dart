@@ -890,6 +890,33 @@ void main() {
       expect(prefs().gameVariant, GameVariant.route);
     });
 
+    testWidgets('a server without route: the friend is invited in classic', (
+      tester,
+    ) async {
+      prefs().gameVariant = GameVariant.route;
+      final connection = useFakeConnection();
+      repository.friendEntries = [
+        friendEntry(
+          2,
+          'Пётр',
+          FriendStatus.friends,
+          lastSeenAt: DateTime.now(),
+        ),
+      ];
+      await tester.pumpWidget(app(routeHome()));
+      await settle(tester);
+
+      await tester.tap(find.text(_t.online.inviteShort));
+      await settle(tester);
+      expect(connection.sent, isEmpty);
+
+      await tester.tap(find.text(_t.route.playClassic));
+      await settle(tester);
+
+      expect(connection.sent, [const Invite(2)]);
+      expect(prefs().gameVariant, GameVariant.route);
+    });
+
     testWidgets('an invitation goes out in the rules on the switch', (
       tester,
     ) async {

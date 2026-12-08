@@ -151,7 +151,7 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen>
   /// «Играть» of a waiting player: the game of that player, for this game
   /// only
   void _joinWaiting(WaitingPlayer player) =>
-      _bloc.add(VariantPicked(player.variant));
+      _bloc.add(VariantPicked(player.variant, once: true));
 
   /// An update is optional: whatever goes wrong in it, the games go on with
   /// the pack they have. It runs here, before the search, not at the start of

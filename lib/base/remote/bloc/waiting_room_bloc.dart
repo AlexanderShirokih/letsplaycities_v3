@@ -31,6 +31,12 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
 
   set _variant(GameVariant variant) => _variantNotifier.value = variant;
 
+  /// The variant of the last pick that was not for one search only
+  GameVariant _preferred;
+
+  /// The variant of the find that is on the server, `null` without one
+  GameVariant? _findVariant;
+
   /// `true` once the server of the connection turned out to host no games of
   /// Route
   bool _routeUnavailable = false;
@@ -42,6 +48,7 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
     DateTime Function()? clock,
     GameVariant variant = GameVariant.classic,
   }) : _clock = clock ?? DateTime.now,
+       _preferred = variant,
        _variantNotifier = ValueNotifier(variant),
        super(const Idle()) {
     mapEventsSequentially(_mapEventToState);
@@ -108,11 +115,11 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
   Stream<WaitingRoomState> _mapEventToState(WaitingRoomEvent event) async* {
     switch (event) {
       case FindPressed(:final variant):
-        if (variant != null) _variant = variant;
+        if (variant != null) _variant = _preferred = variant;
 
         yield* _startRequest(event, Connecting(_variant));
-      case VariantPicked(:final variant):
-        yield* _pickVariant(variant);
+      case VariantPicked(:final variant, :final once):
+        yield* _pickVariant(variant, once: once);
       case InvitePressed(:final friend):
         // Sending it again would withdraw the push the friend already has
         if (state case Inviting(:final target) when target.id == friend.id) {
@@ -187,7 +194,10 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
 
   /// Remembers the new variant. In the queue the player moves to the queue
   /// of [variant] without leaving the search: the timer goes on.
-  Stream<WaitingRoomState> _pickVariant(GameVariant variant) async* {
+  Stream<WaitingRoomState> _pickVariant(
+    GameVariant variant, {
+    required bool once,
+  }) async* {
     final current = state;
 
     if (variant == _variant ||
@@ -197,10 +207,12 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
     }
 
     _variant = variant;
+    if (!once) _preferred = variant;
 
     switch (current) {
       case Queued(:final since):
         yield Queued(since, variant: variant);
+        _findVariant = variant;
         unawaited(
           _gameClient.find(variant).catchError((Object e) {
             // The next find, or the end of the connection, tells what failed
@@ -244,15 +256,20 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
         _variant == GameVariant.route &&
         (source is FindPressed || source is InvitePressed);
     if (asksRoute && _routeUnavailable) {
-      // An old server cannot judge a game of Route: ask nothing of it
+      // An old server cannot judge a game of Route: ask nothing of it, and
+      // ask for classic from now on
       _endRequest();
-      yield const RouteUnavailable();
+      _variant = _preferred = GameVariant.classic;
+      yield RouteUnavailable(retry: source is InvitePressed ? source : null);
 
       return;
     }
 
     _listen(request, source);
     _requestSent = true;
+    if (source is! InvitePressed && source is! ReplyToInvite) {
+      _findVariant = _variant;
+    }
 
     try {
       await switch (source) {
@@ -273,6 +290,20 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
 
     switch (message) {
       case protocol.Queued():
+        // The player picked another variant after the find went out
+        final sent = _findVariant;
+        if (sent != null && sent != _variant) {
+          _findVariant = _variant;
+          unawaited(
+            _gameClient.find(_variant).catchError((Object e) {
+              developer.log(
+                'Variant change failed: $e',
+                name: 'WaitingRoomBloc',
+              );
+            }),
+          );
+        }
+
         // The server says it again when the player moves to another queue
         yield current is Queued ? current : Queued(_clock(), variant: _variant);
       case protocol.InviteStatus(status: protocol.InviteStatusKind.sent):
@@ -368,6 +399,9 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
     if (withdraw && _requestSent) _withdraw();
 
     _requestSent = false;
+    _findVariant = null;
+    // A pick for this search only is over with it
+    _variant = _preferred;
     _request++;
     unawaited(_stopListening());
   }

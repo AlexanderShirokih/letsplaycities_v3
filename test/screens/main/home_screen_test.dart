@@ -226,9 +226,7 @@ void main() {
     expect(find.text('М'), findsNothing);
   });
 
-  testWidgets('the network tiles carry no caption under route', (
-    tester,
-  ) async {
+  testWidgets('the network tiles carry no caption under route', (tester) async {
     await tester.pumpWidget(
       _app(_noop, await _prefs({'gameVariant': 'route'})),
     );

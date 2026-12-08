@@ -42,9 +42,15 @@ class Queued extends WaitingRoomState {
 }
 
 /// The server of the connection hosts no games of Route, so nothing was
-/// asked of it
+/// asked of it. [retry] is the invitation that was meant, to send it again
+/// in classic; `null` for a search.
 class RouteUnavailable extends WaitingRoomState {
-  const RouteUnavailable();
+  final InvitePressed? retry;
+
+  const RouteUnavailable({this.retry});
+
+  @override
+  List<Object?> get props => [retry];
 }
 
 /// Waits for [target] to answer the invitation

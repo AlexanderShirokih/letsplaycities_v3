@@ -764,7 +764,7 @@ void main() {
       bloc.add(InvitePressed(_friend));
       await pumpEventQueue();
 
-      expect(bloc.state, const RouteUnavailable());
+      expect(bloc.state, RouteUnavailable(retry: InvitePressed(_friend)));
       expect(connection.sent, isEmpty);
     });
 
@@ -798,6 +798,86 @@ void main() {
         expect(bloc.state, Queued(_now));
       },
     );
+
+    test('after route turned out unavailable the same friend is invited '
+        'in classic', () async {
+      routeBloc(features: const []);
+      bloc.add(InvitePressed(_friend));
+      await pumpEventQueue();
+
+      expect(bloc.state, RouteUnavailable(retry: InvitePressed(_friend)));
+      expect(bloc.variant, GameVariant.classic);
+
+      // What the button of the card does
+      bloc.add(InvitePressed(_friend));
+      await pumpEventQueue();
+
+      expect(connection.sent, [const protocol.Invite(2)]);
+      expect(bloc.state, Inviting(_friend));
+    });
+
+    test(
+      'after route turned out unavailable a find asks for classic',
+      () async {
+        routeBloc(features: const []);
+        bloc.add(const FindPressed());
+        await pumpEventQueue();
+
+        bloc.add(const FindPressed());
+        await pumpEventQueue();
+
+        expect(connection.sent, [const protocol.Find()]);
+        expect(bloc.state, const Connecting());
+      },
+    );
+
+    test(
+      'a find that went out before a pick is repeated when queued',
+      () async {
+        routeBloc();
+        bloc.add(const FindPressed());
+        await pumpEventQueue();
+        // The server has the find of route, the player picks classic
+        bloc.add(const VariantPicked(GameVariant.classic));
+        await pumpEventQueue();
+
+        connection.receive(const protocol.Queued());
+        await pumpEventQueue();
+
+        expect(connection.sent, [
+          const protocol.Find(variant: GameVariant.route),
+          const protocol.Find(),
+        ]);
+        expect(bloc.state, Queued(_now));
+      },
+    );
+
+    test('«Играть» of a waiting player is for one game only', () async {
+      routeBloc();
+      await queue();
+      connection.receive(const protocol.Waiting([classicPlayer]));
+      await pumpEventQueue();
+
+      bloc.add(const VariantPicked(GameVariant.classic, once: true));
+      await pumpEventQueue();
+      expect(bloc.variant, GameVariant.classic);
+      connection.receive(_match);
+      await pumpEventQueue();
+
+      expect(bloc.variant, GameVariant.route);
+    });
+
+    test('«Играть» of a waiting player is forgotten by a cancel', () async {
+      routeBloc();
+      await queue();
+
+      bloc.add(const VariantPicked(GameVariant.classic, once: true));
+      await pumpEventQueue();
+      bloc.add(const CancelPressed());
+      await pumpEventQueue();
+
+      expect(bloc.variant, GameVariant.route);
+    });
 
     test('an accepted invitation needs no route on the server', () async {
       routeBloc(features: const []);
