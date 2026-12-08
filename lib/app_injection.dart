@@ -8,7 +8,8 @@ import 'package:get_it/get_it.dart';
 import 'package:lets_play_cities/app_config.dart';
 import 'package:lets_play_cities/base/achievements/achievements_service.dart';
 import 'package:lets_play_cities/base/achievements/local_achievements.dart';
-import 'package:lets_play_cities/base/dictionary/countrycode_overrides.dart';
+import 'package:lets_play_cities/base/game/bloc/game_bloc.dart'
+    show CountryCodeOverridesLoader;
 import 'package:lets_play_cities/base/dictionary/impl/country_code_overrides_builder.dart';
 import 'package:lets_play_cities/base/dictionary/impl/dictionary_factory.dart';
 import 'package:lets_play_cities/base/game/game_variant.dart';
@@ -57,7 +58,8 @@ Future<void> injectRootDependencies(AppConfig appConfig) async {
   final getIt = GetIt.instance;
 
   // Country code overrides
-  getIt.registerSingletonAsync<CountryCodeOverrides>(
+  // Read for every game, as a pack update changes them
+  getIt.registerSingleton<CountryCodeOverridesLoader>(
     () => CountryCodeOverridesBuilder(Platform.localeName).build(),
   );
 

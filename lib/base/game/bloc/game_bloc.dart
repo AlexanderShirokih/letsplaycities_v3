@@ -42,13 +42,17 @@ class _GameEventRunFailed extends GameStateEvent {
   const _GameEventRunFailed(this.error, this.stackTrace);
 }
 
+/// Reads the country code overrides of the pack the next game plays on
+typedef CountryCodeOverridesLoader = Future<CountryCodeOverrides> Function();
+
 class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
     with SequentialEventMapping<GameStateEvent, GameLifecycleState> {
   final GamePreferences _prefs;
   final ExclusionMessages _exclusionMessages;
   final DefaultPlayerNames _playerNames;
   final DictionaryUpdater _dictionaryUpdater;
-  final CountryCodeOverrides _codeOverrides;
+  final CountryCodeOverridesLoader _loadCodeOverrides;
+  late CountryCodeOverrides _codeOverrides;
   final GameConfig _gameConfig;
   final AchievementsService _achievements;
 
@@ -77,7 +81,7 @@ class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
     required this._prefs,
     required this._exclusionMessages,
     required this._playerNames,
-    required this._codeOverrides,
+    required this._loadCodeOverrides,
     required this._dictionaryUpdater,
     required this._achievements,
   }) : super(InitialState()) {
@@ -170,6 +174,8 @@ class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
     final routeData = isRoute ? await RouteData.load() : null;
     final dictionary =
         routeData?.dictionary ?? await DictionaryFactory().createDictionary();
+    // Read with the dictionary, so both come from the same pack
+    _codeOverrides = await _loadCodeOverrides();
     final exclusions = await ExclusionsFactory(
       CountryListLoaderServiceFactory().createCountryList(),
       _exclusionMessages,

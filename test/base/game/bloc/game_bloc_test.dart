@@ -122,6 +122,8 @@ void main() {
   late List<GameLifecycleState> states;
   late GameBloc bloc;
 
+  var overridesLoads = 0;
+
   void startBloc(GameConfig config) {
     bloc = GameBloc(
       gameConfig: config,
@@ -133,7 +135,10 @@ void main() {
         firstPlayer: 'first',
         secondPlayer: 'second',
       ),
-      codeOverrides: _NoOverrides(),
+      loadCodeOverrides: () async {
+        overridesLoads++;
+        return _NoOverrides();
+      },
       dictionaryUpdater: updater,
       achievements: achievements,
     );
@@ -164,6 +169,7 @@ void main() {
     achievements = _RecordingAchievements();
     updater = _FakeDictionaryUpdater();
     states = [];
+    overridesLoads = 0;
   });
 
   tearDown(() {
@@ -191,6 +197,20 @@ void main() {
       const DataLoadingState(),
     ]);
     await closeBloc(tester);
+  });
+
+  testWidgets('every game loads the overrides of the pack it plays on', (
+    tester,
+  ) async {
+    startBloc(const GameConfig(gameMode: GameMode.playerVsPlayer));
+    await _pumpUntil(tester, () => bloc.state is GameState);
+    await closeBloc(tester);
+    expect(overridesLoads, 1);
+
+    startBloc(const GameConfig(gameMode: GameMode.playerVsPlayer));
+    await _pumpUntil(tester, () => bloc.state is GameState);
+    await closeBloc(tester);
+    expect(overridesLoads, 2);
   });
 
   testWidgets('a failed dictionary update does not stop a local game', (

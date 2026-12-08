@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:lets_play_cities/base/achievements/achievements_service.dart';
-import 'package:lets_play_cities/base/dictionary/countrycode_overrides.dart';
 import 'package:lets_play_cities/base/game/bloc/game_bloc.dart';
 import 'package:lets_play_cities/base/game/game_config.dart';
 import 'package:lets_play_cities/base/game/game_mode.dart';
@@ -188,7 +187,7 @@ GameBloc _createGameBloc(GameConfig gameConfig, Translations t) {
       firstPlayer: hotseatName(0, t.players.firstPlayer),
       secondPlayer: hotseatName(1, t.players.secondPlayer),
     ),
-    codeOverrides: getIt.get<CountryCodeOverrides>(),
+    loadCodeOverrides: getIt.get<CountryCodeOverridesLoader>(),
     dictionaryUpdater: DictionaryUpdater(prefs, getIt.get<Dio>()),
     achievements: getIt.get<AchievementsService>(),
   );
