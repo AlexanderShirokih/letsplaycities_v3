@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:meta/meta.dart';
 
 @sealed
@@ -6,9 +7,9 @@ class IncomingCloudMessage {
   const IncomingCloudMessage();
 }
 
-/// Invitation to a game, the push `{type: "invite", fromId, fromName}`.
-/// The push does not say who it is for: the account that is signed in
-/// answers it.
+/// Invitation to a game, the push `{type: "invite", fromId, fromName}` and,
+/// for a game of Route, `variant: "route"`. The push does not say who it is
+/// for: the account that is signed in answers it.
 class GameRequest extends IncomingCloudMessage with Equatable {
   /// The `type` of the push data
   static const pushType = 'invite';
@@ -19,7 +20,14 @@ class GameRequest extends IncomingCloudMessage with Equatable {
   /// Name of the user who invites
   final String fromName;
 
-  const GameRequest(this.fromId, this.fromName);
+  /// The rules of the game; the classic game when the push names none
+  final GameVariant variant;
+
+  const GameRequest(
+    this.fromId,
+    this.fromName, {
+    this.variant = GameVariant.classic,
+  });
 
   /// Reads [data] of a push; `null` unless it is a well-formed invitation.
   /// FCM delivers every value as a string.
@@ -30,12 +38,17 @@ class GameRequest extends IncomingCloudMessage with Equatable {
     final fromName = data['fromName'];
     if (fromId == null || fromName is! String) return null;
 
-    return GameRequest(fromId, fromName);
+    // The server names the variant of Route only: anything else is classic
+    final variant = data['variant'] == GameVariant.route.name
+        ? GameVariant.route
+        : GameVariant.classic;
+
+    return GameRequest(fromId, fromName, variant: variant);
   }
 
   @override
   bool get stringify => true;
 
   @override
-  List<Object?> get props => [fromId, fromName];
+  List<Object?> get props => [fromId, fromName, variant];
 }
