@@ -125,7 +125,9 @@ class DictionaryPack {
       for (final entry in (json(overridesFile) as List<dynamic>)) {
         final group = entry as Map<String, dynamic>;
         group['target'] as int;
-        (group['locales'] as List<dynamic>).cast<String>().toList();
+        final locales = (group['locales'] as List<dynamic>).cast<String>();
+        // The reader joins them into one expression
+        RegExp('(${locales.join('|')})');
         (group['cities'] as List<dynamic>).cast<String>().toList();
       }
     } on FormatException catch (e) {

@@ -207,9 +207,13 @@ class GameMessageCodec {
       youStart: json['youStart'] as bool,
       moveTimeSec: json['moveTimeSec'] as int,
       variant: GameVariant.fromWire(json['variant'] as String?),
-      movesPerPlayer: json['movesPerPlayer'] as int?,
+      movesPerPlayer: _movesPerPlayer(json['movesPerPlayer']),
     );
   }
+
+  /// A count of moves that makes a game; nothing for the default one
+  static int? _movesPerPlayer(Object? value) =>
+      value is int && value > 0 ? value : null;
 
   /// The `variant` field; nothing for the classic game, as an old peer
   /// expects

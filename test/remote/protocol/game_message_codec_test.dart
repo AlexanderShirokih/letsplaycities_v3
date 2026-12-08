@@ -103,6 +103,18 @@ void main() {
       );
     });
 
+    test('a match with a move count that is not positive uses the default', () {
+      final json = jsonDecode(_fixture('server-match-route')) as Map;
+
+      for (final bad in [0, -3]) {
+        final match = _codec.decodeServer(
+          jsonEncode({...json, 'movesPerPlayer': bad}),
+        );
+
+        expect((match as Match).movesPerPlayer, isNull);
+      }
+    });
+
     test('match, word and skip of Route', () {
       final match = _codec.decodeServer(_fixture('server-match-route'));
       final word = _codec.decodeServer(_fixture('server-word-route'));

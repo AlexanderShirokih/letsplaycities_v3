@@ -26,6 +26,22 @@ void main() {
     expect(pack.version, 82);
   });
 
+  test('does not accept locales that are not a regular expression', () {
+    final pack = DictionaryPack.parse(
+      buildPack(
+        overrides: [
+          {
+            'target': 91,
+            'locales': ['('],
+            'cities': ['сухум'],
+          },
+        ],
+      ),
+    );
+
+    expect(pack.validateSchemas, throwsA(isA<DictionaryPackException>()));
+  });
+
   group('rejects a pack', () {
     void rejected(String description, Uint8List bytes, [String? message]) {
       test(description, () {

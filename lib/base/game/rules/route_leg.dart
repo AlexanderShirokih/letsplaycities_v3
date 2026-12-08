@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:lets_play_cities/base/game/rules/route_rules.dart';
 import 'package:lets_play_cities/base/geo/geo_point.dart';
 import 'package:lets_play_cities/base/users.dart';
 
@@ -64,7 +65,7 @@ class RouteState extends Equatable {
     required this.legs,
     required this.km,
     required this.movesDone,
-    this.movesPerPlayer = 15,
+    this.movesPerPlayer = RouteRules.defaultMovesPerPlayer,
   });
 
   /// How many moves [user] has made, skipped ones included
