@@ -18,7 +18,11 @@ export 'route_leg.dart';
 /// With [trustedKm] a server counts the kilometres and the game takes them
 /// from the words: this device still draws the route, but it counts nothing.
 class RouteRules implements MatchRules {
-  static const movesPerPlayer = 15;
+  /// How many moves each user has when the rules do not say otherwise
+  static const defaultMovesPerPlayer = 15;
+
+  /// How many moves, skipped ones included, each user has
+  final int movesPerPlayer;
 
   final GeoIndex _geo;
 
@@ -37,7 +41,12 @@ class RouteRules implements MatchRules {
 
   GeoPoint? _lastPoint;
 
-  RouteRules(this._geo, this._playersCount, {this.trustedKm = false});
+  RouteRules(
+    this._geo,
+    this._playersCount, {
+    this.trustedKm = false,
+    this.movesPerPlayer = defaultMovesPerPlayer,
+  });
 
   /// The current state first, then the one after every move
   Stream<RouteState> get states => Stream<RouteState>.multi((listener) {
@@ -196,5 +205,6 @@ class RouteRules implements MatchRules {
     legs: List.unmodifiable(_legs),
     km: Map<User, int>.identity()..addAll(_km),
     movesDone: _legs.length,
+    movesPerPlayer: movesPerPlayer,
   );
 }

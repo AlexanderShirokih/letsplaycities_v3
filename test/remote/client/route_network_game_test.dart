@@ -65,19 +65,22 @@ const _opponentId = 2;
 /// Cities that begin and end with "а": any of them follows any other
 const _cities = ['аба', 'ава', 'ага', 'ада', 'аеа', 'ажа', 'аза'];
 
-Match _match({bool youStart = true, GameVariant variant = GameVariant.route}) =>
-    Match(
-      gameId: 5,
-      opponent: const MatchOpponent(
-        id: _opponentId,
-        name: 'Пётр',
-        friendship: Friendship.none,
-      ),
-      youStart: youStart,
-      moveTimeSec: 30,
-      variant: variant,
-      movesPerPlayer: variant == GameVariant.route ? 15 : null,
-    );
+Match _match({
+  bool youStart = true,
+  GameVariant variant = GameVariant.route,
+  int movesPerPlayer = 15,
+}) => Match(
+  gameId: 5,
+  opponent: const MatchOpponent(
+    id: _opponentId,
+    name: 'Пётр',
+    friendship: Friendship.none,
+  ),
+  youStart: youStart,
+  moveTimeSec: 30,
+  variant: variant,
+  movesPerPlayer: variant == GameVariant.route ? movesPerPlayer : null,
+);
 
 /// A game of Route on the game server, over a fake connection
 class _NetworkGame {
@@ -91,10 +94,15 @@ class _NetworkGame {
     client = RemoteGameClient(connection, isLocal: false);
   }
 
-  static Future<_NetworkGame> start({bool youStart = true}) async {
+  static Future<_NetworkGame> start({
+    bool youStart = true,
+    int movesPerPlayer = 15,
+  }) async {
     final game = _NetworkGame();
     await game.client.find(GameVariant.route);
-    game.config = game.client.configFor(_match(youStart: youStart));
+    game.config = game.client.configFor(
+      _match(youStart: youStart, movesPerPlayer: movesPerPlayer),
+    );
 
     final prefs = _FakePreferences();
     final dictionary = DictionaryServiceImpl({
@@ -185,6 +193,15 @@ void main() {
     expect(game.config.variant, GameVariant.route);
     expect(game.config.serverAuthoritative, isTrue);
     expect(game.rules.trustedKm, isTrue);
+  });
+
+  test('the length of the match is the one the server says', () async {
+    final game = await _NetworkGame.start(movesPerPlayer: 12);
+    addTearDown(game.close);
+
+    expect(game.config.movesPerPlayer, 12);
+    expect(game.rules.movesPerPlayer, 12);
+    expect(game.rules.state.movesPerPlayer, 12);
   });
 
   test('a classic match gives a classic config', () async {

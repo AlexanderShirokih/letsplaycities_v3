@@ -131,6 +131,20 @@ void main() {
     expect(rules.isOver, isTrue);
   });
 
+  test('a match of fewer moves ends sooner and says so in the state', () {
+    rules = RouteRules(geo, 2, movesPerPlayer: 10);
+
+    for (var i = 0; i < 19; i++) {
+      rules.onSkipped(i.isEven ? first : second);
+    }
+    expect(rules.isOver, isFalse);
+
+    rules.onSkipped(second);
+
+    expect(rules.isOver, isTrue);
+    expect(rules.state.movesPerPlayer, 10);
+  });
+
   test('countsStats is false', () {
     expect(rules.countsStats, isFalse);
   });

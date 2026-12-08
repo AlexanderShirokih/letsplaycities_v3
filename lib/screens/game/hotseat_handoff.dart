@@ -134,7 +134,7 @@ class _HotseatHandoffState extends State<HotseatHandoff> {
       ],
       routeMove: route == null
           ? null
-          : min(route.movesOf(next) + 1, RouteRules.movesPerPlayer),
+          : min(route.movesOf(next) + 1, RouteRules.defaultMovesPerPlayer),
       lastCity: lastCity,
       letter: letter,
       timeLimit: _session.timeLimit,

@@ -210,6 +210,7 @@ class RemoteGameClient {
         match.youStart ? [owner, opponent] : [opponent, owner],
       ),
       timeLimitOverride: match.moveTimeSec,
+      movesPerPlayer: match.movesPerPlayer,
       externalEventSource: (_) {
         game._claimed = true;
 

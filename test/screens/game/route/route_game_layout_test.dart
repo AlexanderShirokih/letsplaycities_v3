@@ -68,7 +68,7 @@ void main() {
 
   /// 8 moves of [first] and 8 of [second]: the last one is Кадис of 2330 km,
   /// the first player skipped the move before it.
-  RouteState buildState() {
+  RouteState buildState({int movesPerPlayer = 15}) {
     const cities = [
       'анадырь', 'рига', 'адлер', 'рим', 'мадрид', 'дублин', 'нант', //
       'тула', 'анкара', 'архангельск', 'казань', 'ницца', 'анапа',
@@ -99,6 +99,7 @@ void main() {
         ..[first] = 12480
         ..[second] = 10950,
       movesDone: legs.length,
+      movesPerPlayer: movesPerPlayer,
     );
   }
 
@@ -107,6 +108,7 @@ void main() {
     Size size = const Size(360, 760),
     double textScale = 1,
     double keyboard = 0,
+    int movesPerPlayer = 15,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -119,7 +121,7 @@ void main() {
         UsersList([first, second]),
         mode: GameMode.playerVsPlayer,
         timeLimit: 60,
-        rules: _FixedRouteRules(buildState()),
+        rules: _FixedRouteRules(buildState(movesPerPlayer: movesPerPlayer)),
       ),
       routeData: RouteData(
         _FakeDictionary(),
@@ -216,6 +218,12 @@ void main() {
       find.bySemanticsLabel(t.route.mapLabel(n: 15, city: 'Кадис')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('counts the moves of the match the server set', (tester) async {
+    await pumpLayout(tester, movesPerPlayer: 12);
+
+    expect(find.text(t.route.move(n: 9, total: 12)), findsOneWidget);
   });
 
   testWidgets('fits 320px at 1.3 text scale with the keyboard open', (

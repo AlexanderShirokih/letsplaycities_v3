@@ -57,10 +57,14 @@ class RouteState extends Equatable {
   /// How many moves were made, skipped ones included
   final int movesDone;
 
+  /// How many moves each user has in this match
+  final int movesPerPlayer;
+
   const RouteState({
     required this.legs,
     required this.km,
     required this.movesDone,
+    this.movesPerPlayer = 15,
   });
 
   /// How many moves [user] has made, skipped ones included
@@ -68,5 +72,5 @@ class RouteState extends Equatable {
       legs.where((leg) => identical(leg.owner, user)).length;
 
   @override
-  List<Object?> get props => [legs, movesDone];
+  List<Object?> get props => [legs, movesDone, movesPerPlayer];
 }

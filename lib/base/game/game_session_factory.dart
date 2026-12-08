@@ -66,6 +66,8 @@ class GameSessionFactory {
           routeData.geo,
           2,
           trustedKm: config.serverAuthoritative,
+          movesPerPlayer:
+              config.movesPerPlayer ?? RouteRules.defaultMovesPerPlayer,
         );
         final routeDictionary = DictionaryDecorator(
           routeData.dictionary,

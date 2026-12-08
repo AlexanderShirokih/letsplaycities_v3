@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:lets_play_cities/base/game/game_variant.dart';
+import 'package:lets_play_cities/base/game/rules/route_rules.dart';
 import 'package:lets_play_cities/base/geo/geo_index.dart';
 import 'package:lets_play_cities/base/geo/geo_point.dart';
 import 'package:lets_play_cities/remote/game_connection.dart';
@@ -319,7 +320,7 @@ class _Session {
 /// One game: the turn, the words, the move timer
 class _Room {
   /// How many moves, skipped ones included, each player has in Route
-  static const _movesPerPlayer = 15;
+  static const _movesPerPlayer = RouteRules.defaultMovesPerPlayer;
 
   final int id;
 

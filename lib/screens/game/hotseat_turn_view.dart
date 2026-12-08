@@ -95,7 +95,7 @@ class HotseatTurnView extends StatelessWidget {
                             Text(
                               t.route.move(
                                 n: move,
-                                total: RouteRules.movesPerPlayer,
+                                total: RouteRules.defaultMovesPerPlayer,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -347,7 +347,11 @@ class _PlayerCardState extends State<_PlayerCard> {
                           height: 44,
                           child: Align(
                             alignment: Alignment.centerRight,
-                            child: AppIcon(AppGlyph.edit, size: 16, color: soft),
+                            child: AppIcon(
+                              AppGlyph.edit,
+                              size: 16,
+                              color: soft,
+                            ),
                           ),
                         ),
                       ),

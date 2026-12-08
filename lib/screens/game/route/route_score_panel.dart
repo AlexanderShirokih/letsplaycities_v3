@@ -71,7 +71,7 @@ class _RouteScorePanelState extends State<RouteScorePanel> {
     final left = _session.getUserByPosition(Position.left);
     final right = _session.getUserByPosition(Position.right);
     final active = _active ?? left;
-    const total = RouteRules.movesPerPlayer;
+    final total = state.movesPerPlayer;
     final move = (state.movesOf(active) + 1).clamp(1, total);
 
     Widget card(User user, {required bool end}) => Expanded(

@@ -19,6 +19,10 @@ class GameConfig {
   /// The rules the game is played by
   final GameVariant variant;
 
+  /// How many moves each player has in a game of Route; `null` for the
+  /// default
+  final int? movesPerPlayer;
+
   /// Game participants overrides
   final UsersList? usersListOverride;
 
@@ -37,6 +41,7 @@ class GameConfig {
     required this.gameMode,
     this.variant = GameVariant.classic,
     this.timeLimitOverride,
+    this.movesPerPlayer,
     this.usersListOverride,
     this.additionalEventHandlers,
     this.externalEventSource,
