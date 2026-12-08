@@ -17,6 +17,7 @@ import 'package:lets_play_cities/remote/server/server_game_controller.dart';
 import 'package:lets_play_cities/screens/common/design/design.dart';
 import 'package:lets_play_cities/screens/common/variant_badge.dart';
 import 'package:lets_play_cities/screens/multiplayer/lan_scope.dart';
+import 'package:lets_play_cities/screens/online/dictionary_check.dart';
 import 'package:lets_play_cities/screens/online/game_waiting_room_screen.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
 
@@ -24,7 +25,14 @@ import 'searching_hosts_screen.dart';
 
 /// Waiting room for local multiplayer games
 class LocalMultiplayerScreen extends StatelessWidget {
-  const LocalMultiplayerScreen({super.key});
+  /// Looks for a newer dictionary pack before a room is created or joined, so
+  /// that the game plays on it; by default the updater of the app does
+  final Future<void> Function()? checkDictionary;
+
+  const LocalMultiplayerScreen({
+    super.key,
+    @visibleForTesting this.checkDictionary,
+  });
 
   /// Crates navigation route to show [LocalMultiplayerScreen]
   static Route createNavigationRoute(BuildContext context) => MaterialPageRoute(
@@ -59,6 +67,8 @@ class LocalMultiplayerScreen extends StatelessWidget {
                 Expanded(
                   child: _ActionsView(
                     isStarting: state is LocalMultiplayerStartingServer,
+                    checkDictionary: () =>
+                        checkDictionaryInBackground(checkDictionary),
                   ),
                 ),
               ],
@@ -141,7 +151,10 @@ String? _deviceName() {
 class _ActionsView extends StatelessWidget {
   final bool isStarting;
 
-  const _ActionsView({required this.isStarting});
+  /// Looks for a newer dictionary pack, without waiting for it
+  final void Function() checkDictionary;
+
+  const _ActionsView({required this.isStarting, required this.checkDictionary});
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +177,10 @@ class _ActionsView extends StatelessWidget {
             title: t.multiplayer.createGame,
             illustration: AppGlyph.phone,
             action: AppGlyph.plus,
-            onTap: () => bloc.add(const LocalMultiplayerCreate()),
+            onTap: () {
+              checkDictionary();
+              bloc.add(const LocalMultiplayerCreate());
+            },
           ),
         const SizedBox(height: 16),
         _ActionCard(
@@ -180,6 +196,7 @@ class _ActionsView extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => SearchingHostsScreen()),
               ).then((selectedHost) {
                 if (selectedHost != null && context.mounted) {
+                  checkDictionary();
                   bloc.add(LocalMultiplayerConnect(selectedHost));
                 }
               }),

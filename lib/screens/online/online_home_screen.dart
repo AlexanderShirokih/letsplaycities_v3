@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
@@ -12,7 +10,6 @@ import 'package:lets_play_cities/i18n/strings.g.dart';
 import 'package:lets_play_cities/remote/account.dart';
 import 'package:lets_play_cities/remote/api_repository.dart';
 import 'package:lets_play_cities/remote/api_repository_factory.dart';
-import 'package:lets_play_cities/remote/dictionary_updater.dart';
 import 'package:lets_play_cities/remote/model/lps_user.dart';
 import 'package:lets_play_cities/remote/model/social.dart';
 import 'package:lets_play_cities/remote/protocol/game_messages.dart'
@@ -20,6 +17,7 @@ import 'package:lets_play_cities/remote/protocol/game_messages.dart'
 import 'package:lets_play_cities/screens/common/design/design.dart';
 import 'package:lets_play_cities/screens/common/variant_switch.dart';
 import 'package:lets_play_cities/screens/online/common_online_widgets.dart';
+import 'package:lets_play_cities/screens/online/dictionary_check.dart';
 import 'package:lets_play_cities/screens/online/friends.dart';
 import 'package:lets_play_cities/screens/online/game_master.dart';
 import 'package:lets_play_cities/screens/online/game_waiting_room_screen.dart';
@@ -153,29 +151,10 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen>
   void _joinWaiting(WaitingPlayer player) =>
       _bloc.add(VariantPicked(player.variant, once: true));
 
-  /// An update is optional: whatever goes wrong in it, the games go on with
-  /// the pack they have. It runs here, before the search, not at the start of
-  /// the game, which the clock of the server already runs.
-  Future<void> _checkDictionary() async {
-    try {
-      final custom = widget.checkDictionary;
-      if (custom != null) return await custom();
-
-      final getIt = GetIt.instance;
-      if (!getIt.isRegistered<Dio>()) return;
-
-      await DictionaryUpdater(
-        getIt.get<GamePreferences>(),
-        getIt.get<Dio>(),
-      ).checkForUpdates().drain<void>();
-    } catch (e, s) {
-      developer.log(
-        'Dictionary update failed: $e',
-        name: 'OnlineHomeScreen',
-        stackTrace: s,
-      );
-    }
-  }
+  /// It runs here, before the search, not at the start of the game, which
+  /// the clock of the server already runs.
+  Future<void> _checkDictionary() =>
+      checkDictionaryInBackground(widget.checkDictionary);
 
   /// Closes everything above this screen
   void _showHome() {

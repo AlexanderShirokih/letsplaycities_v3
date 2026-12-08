@@ -151,17 +151,22 @@ class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
   Stream<GameLifecycleState> _beginLoading() async* {
     final isRoute = _gameConfig.variant == GameVariant.route;
 
-    // Route plays on the bundled dictionary, an update does not reach it
-    if (_gameConfig.gameMode.isLocal && !isRoute) {
-      // An update is optional: whatever goes wrong in it, the game starts
-      // with the dictionary it has.
-      try {
-        // `await for`, not `yield*`, so that an error reaches the catch
-        await for (final state in _checkForUpdates()) {
-          yield state;
+    if (_gameConfig.gameMode.isLocal) {
+      if (isRoute) {
+        // The game does not wait for the update: it plays on the pack it
+        // starts with, and the next game plays on the new one
+        unawaited(_updateInBackground());
+      } else {
+        // An update is optional: whatever goes wrong in it, the game starts
+        // with the dictionary it has.
+        try {
+          // `await for`, not `yield*`, so that an error reaches the catch
+          await for (final state in _checkForUpdates()) {
+            yield state;
+          }
+        } catch (e, stackTrace) {
+          addError(e, stackTrace);
         }
-      } catch (e, stackTrace) {
-        addError(e, stackTrace);
       }
     }
 
@@ -229,6 +234,14 @@ class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
             if (!isClosed) add(_GameEventRunFailed(error, stack));
           }),
     );
+  }
+
+  Future<void> _updateInBackground() async {
+    try {
+      await _dictionaryUpdater.checkForUpdates().drain<void>();
+    } catch (e, stackTrace) {
+      if (!isClosed) addError(e, stackTrace);
+    }
   }
 
   /// Calls [DictionaryUpdater.checkForUpdates] to fetch updates from the server.

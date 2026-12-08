@@ -250,7 +250,10 @@ void main() {
     expect(states.whereType<ErrorState>(), isEmpty);
   });
 
-  testWidgets('a route game plays on the bundled dictionary', (tester) async {
+  testWidgets('a route game looks for an update without waiting for it', (
+    tester,
+  ) async {
+    updater = _FakeDictionaryUpdater([-1, 0, 100]);
     startBloc(
       const GameConfig(
         gameMode: GameMode.playerVsAndroid,
@@ -261,7 +264,8 @@ void main() {
 
     final game = bloc.state as GameState;
     final repository = game.gameSessionRepository;
-    expect(updater.checks, 0);
+    expect(updater.checks, 1);
+    expect(states.whereType<CheckingForUpdatesState>(), isEmpty);
     expect(repository.routeState?.movesDone, 0);
     expect(repository.world, isNotNull);
     // The hint takes its cities from the dictionary the route has points for

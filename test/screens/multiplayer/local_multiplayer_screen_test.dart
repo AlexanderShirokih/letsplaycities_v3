@@ -67,10 +67,10 @@ class _FakePreferences extends Fake implements GamePreferences {
   GameVariant get gameVariant => GameVariant.classic;
 }
 
-Widget _app() => withTranslations(
+Widget _app({Future<void> Function()? checkDictionary}) => withTranslations(
   MaterialApp(
     theme: buildAppTheme(Brightness.light),
-    home: const LocalMultiplayerScreen(),
+    home: LocalMultiplayerScreen(checkDictionary: checkDictionary),
   ),
 );
 
@@ -131,6 +131,18 @@ void main() {
     expect(server.runGameCalls, 0);
     expect(server.isRunning, isFalse);
     expect(find.text('Создать игру'), findsOneWidget);
+  });
+
+  testWidgets('creating a game looks for a newer dictionary pack', (
+    tester,
+  ) async {
+    var checks = 0;
+    await tester.pumpWidget(_app(checkDictionary: () async => checks++));
+
+    await tester.tap(find.text('Создать игру'));
+    await tester.pump();
+
+    expect(checks, 1);
   });
 
   testWidgets('leaving the waiting room of a hosted game stops the host', (
