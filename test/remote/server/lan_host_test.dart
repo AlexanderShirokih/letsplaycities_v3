@@ -5,6 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
+import 'package:lets_play_cities/base/geo/geo_index.dart';
+import 'package:lets_play_cities/base/geo/geo_point.dart';
 import 'package:lets_play_cities/remote/game_connection.dart';
 import 'package:lets_play_cities/remote/model/lps_user.dart';
 import 'package:lets_play_cities/remote/model/social.dart';
@@ -14,6 +17,8 @@ import 'package:lets_play_cities/remote/server/routes/routes.dart';
 import 'package:lets_play_cities/remote/server/server_connection.dart';
 import 'package:lets_play_cities/remote/server/server_game_controller.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
+
+import '../../base/geo/geo_test_data.dart';
 
 const _wait = Duration(seconds: 5);
 
@@ -86,6 +91,7 @@ class _Client {
   final closes = <GameConnectionClose>[];
   Completer<void>? _arrival;
   late final LpsUser me;
+  late final Welcome welcome;
 
   _Client(this.connection) {
     connection.messages.listen((message) {
@@ -106,7 +112,7 @@ class _Client {
       ),
     );
     client.me = await client.connection.ensureConnected();
-    expect(await client.next(), isA<Welcome>());
+    client.welcome = await client.next() as Welcome;
 
     return client;
   }
@@ -625,4 +631,248 @@ void main() {
     await socket.close();
     await loopback.close();
   });
+
+  group('a host of Route', () {
+    // Cities that begin and end with "а": any of them follows any other.
+    // Only the first ones have a point.
+    final cities = [
+      for (var i = 0; i < 30; i++)
+        'а${'бвгдежзиклмнопрстуфхцчшщэюя'[i % 27]}${'абвгдежз'[i ~/ 5]}а',
+    ];
+    final geo = geoIndexOf({
+      for (var i = 0; i < 28; i++)
+        cities[i]: (i * 0x30000 - 0x200000, i * 0x71000 - 0x400000),
+    });
+
+    /// Stops the classic host of the setup and hosts Route instead
+    Future<void> hostRoute({GeoIndex? hostGeo}) async {
+      await controller.close();
+      await running.timeout(_wait);
+
+      server = WebSocketServerConnection(
+        RequestDispatcher.buildRequestDispatcher(logger),
+        port: 0,
+        address: InternetAddress.loopbackIPv4,
+      );
+      controller = ServerGameControllerImpl(
+        _FirstIsHost(server),
+        () => LocalGameServer(
+          moveTimeSec: () => moveTimeSec,
+          defaultPlayerName: 'Игрок',
+          logger: logger,
+          clock: clock,
+          variant: GameVariant.route,
+          geo: hostGeo ?? geo,
+        ),
+      );
+      await controller.setUp();
+      running = controller.runGame();
+      url = 'ws://127.0.0.1:${server.port}/v1/game';
+    }
+
+    GeoPoint point(String city) => geo[city]!;
+
+    /// [author] names [city] and both hear it accepted, with its kilometres
+    Future<void> said(_Client author, _Client other, String city) async {
+      author.send(WordMsg(city));
+      final heard = await author.next() as WordResultMsg;
+      expect(heard.status, WordStatus.accepted);
+      expect(heard.km, isNotNull);
+      expect(await other.next(), heard);
+    }
+
+    /// Names the cities by turns, [first] first; returns the accepted words
+    Future<List<WordResultMsg>> play(
+      _Client first,
+      _Client second,
+      int words,
+    ) async {
+      final heard = <WordResultMsg>[];
+
+      for (var i = 0; i < words; i++) {
+        final author = i.isEven ? first : second;
+        final other = i.isEven ? second : first;
+
+        author.send(WordMsg(cities[i]));
+        final own = await author.next() as WordResultMsg;
+        expect(await other.next(), own);
+        heard.add(own);
+      }
+
+      return heard;
+    }
+
+    test('welcomes with the feature and matches in Route', () async {
+      await hostRoute();
+      final alice = await join('Alice');
+      final bob = await join('Bob');
+
+      expect(alice.welcome.features, ['route']);
+
+      alice.send(const Find());
+      bob.send(const Find());
+      await alice.next();
+      await bob.next();
+      final match = await alice.next() as Match;
+
+      expect(match.variant, GameVariant.route);
+      expect(match.movesPerPlayer, 15);
+      expect((await bob.next() as Match).variant, GameVariant.route);
+    });
+
+    test('a game goes to routeCompleted after 30 moves', () async {
+      await hostRoute();
+      final (alice, bob) = await match();
+
+      final heard = await play(alice, bob, 30);
+
+      // The first city is 0 km, the next ones count from the last point
+      expect(heard.first.km, 0);
+      expect(heard[1].km, distanceKm(point(cities[0]), point(cities[1])));
+      expect(heard[2].km, distanceKm(point(cities[1]), point(cities[2])));
+      expect(heard.every((word) => word.km != null), isTrue);
+      // Cities 28 and 29 have no point: 0 km, the chain stays at city 27
+      expect(heard[28].km, 0);
+      expect(heard[29].km, 0);
+
+      var aliceKm = 0;
+      var bobKm = 0;
+      for (final (i, word) in heard.indexed) {
+        if (i.isEven) {
+          aliceKm += word.km!;
+        } else {
+          bobKm += word.km!;
+        }
+      }
+
+      final over = await alice.next() as GameOver;
+      expect(over, await bob.next());
+      expect(over.reason, GameOverReason.routeCompleted);
+      expect(over.km, {1: aliceKm, 2: bobKm});
+      expect(over.loser, aliceKm < bobKm ? 1 : 2);
+      expect(over.words, 30);
+      expect(logger.errors, isEmpty);
+
+      // The game is over
+      alice.send(WordMsg(cities[0]));
+      expect(
+        await alice.next(),
+        const ProtocolError(ProtocolError.invalidState),
+      );
+    });
+
+    test('equal kilometres are a draw: loser 0', () async {
+      // A host that knows no city: nothing counts
+      await hostRoute(hostGeo: geoIndexOf({'нигде': (0, 0)}));
+      final (alice, bob) = await match();
+
+      await play(alice, bob, 30);
+
+      final over = await alice.next() as GameOver;
+      expect(over.loser, 0);
+      expect(over.km, {1: 0, 2: 0});
+      expect(await bob.next(), over);
+    });
+
+    test(
+      'a timeout skips the move, the letter stays, the turn passes',
+      () async {
+        moveTimeSec = 30;
+        await hostRoute();
+        final (alice, bob) = await match();
+        await said(alice, bob, cities[0]);
+
+        clock.advance(const Duration(seconds: 30));
+        expect(await alice.next(), const SkipMsg(2));
+        expect(await bob.next(), const SkipMsg(2));
+
+        // Alice moves again, on the letter of the last city
+        await said(alice, bob, cities[1]);
+        bob.send(WordMsg(cities[2]));
+        final word = await bob.next() as WordResultMsg;
+        expect(word.status, WordStatus.accepted);
+      },
+    );
+
+    test('a word restarts the move timer', () async {
+      moveTimeSec = 30;
+      await hostRoute();
+      final (alice, bob) = await match();
+
+      clock.advance(const Duration(seconds: 20));
+      await said(alice, bob, cities[0]);
+      clock.advance(const Duration(seconds: 20));
+
+      await alice.expectNothing();
+      await bob.expectNothing();
+    });
+
+    test('30 skips are a draw, the skips count as moves', () async {
+      moveTimeSec = 30;
+      await hostRoute();
+      final (alice, bob) = await match();
+
+      for (var i = 0; i < 30; i++) {
+        clock.advance(const Duration(seconds: 30));
+        final by = i.isEven ? 1 : 2;
+        expect(await alice.next(), SkipMsg(by));
+        expect(await bob.next(), SkipMsg(by));
+      }
+
+      final over = await alice.next() as GameOver;
+      expect(over.reason, GameOverReason.routeCompleted);
+      expect(over.loser, 0);
+      expect(over.words, 0);
+      expect(over.km, {1: 0, 2: 0});
+    });
+
+    test('a surrender in Route still tells the kilometres', () async {
+      await hostRoute();
+      final (alice, bob) = await match();
+      await play(alice, bob, 3);
+
+      bob.send(const Leave());
+      final over = await alice.next() as GameOver;
+
+      expect(over.reason, GameOverReason.surrender);
+      expect(over.loser, 2);
+      expect(over.km, hasLength(2));
+    });
+
+    test('a guest without the route feature is refused', () async {
+      await hostRoute();
+      final socket = await WebSocket.connect(url);
+      final frames = <String>[];
+      final done = socket.cast<String>().forEach(frames.add);
+
+      socket.add(
+        jsonEncode({
+          'type': 'hello',
+          'protocol': 1,
+          'client': 'lps-flutter/3.2.0',
+          'name': 'Old',
+        }),
+      );
+      await done.timeout(_wait);
+
+      expect(frames.map(jsonDecode), [
+        {'type': 'error', 'code': 'unsupported_protocol'},
+      ]);
+      expect(socket.closeCode, 1008);
+
+      // The refused guest took no place
+      final alice = await join('Alice');
+      final bob = await join('Bob');
+      expect(alice.me.id, isNot(bob.me.id));
+    });
+  });
+
+  test(
+    'a classic host welcomes without features and matches in classic',
+    () async {
+      final (alice, bob) = await match();
+      await alice.expectNothing();
+      await bob.expectNothing();
+    },
+  );
 }

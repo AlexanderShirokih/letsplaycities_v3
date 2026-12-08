@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:lets_play_cities/base/game/game_variant.dart';
+import 'package:lets_play_cities/base/geo/geo_index.dart';
+import 'package:lets_play_cities/base/geo/geo_point.dart';
 import 'package:lets_play_cities/remote/game_connection.dart';
 import 'package:lets_play_cities/remote/model/lps_user.dart';
 import 'package:lets_play_cities/remote/model/social.dart';
@@ -35,6 +38,11 @@ class SystemHostClock implements HostClock {
 /// chat, `leave` and `gameOver`. It has no dictionary: the clients check a
 /// word against theirs before they send it, so it never answers `unknown`
 /// to a city. It has no friends either: invitations get `invalid_state`.
+///
+/// It plays the games of one [variant]. In a game of Route it counts the
+/// kilometres by [geo], skips a move that ran out of time and ends the game
+/// after 30 moves, as the main server does; a client without the `route`
+/// feature is refused at its `hello`.
 class LocalGameServer {
   /// The move time when the time limit of the host is off
   static const defaultMoveTimeSec = 92;
@@ -55,6 +63,13 @@ class LocalGameServer {
   final String _defaultPlayerName;
   final ErrorLogger _logger;
   final HostClock _clock;
+
+  /// The rules of every game of this host
+  final GameVariant variant;
+
+  /// The coordinates of the cities for the kilometres of Route; a city it
+  /// does not know is 0 km
+  final GeoIndex? _geo;
   final _codec = const GameMessageCodec();
 
   /// Every open socket, also before its `hello`
@@ -70,6 +85,8 @@ class LocalGameServer {
     required this._defaultPlayerName,
     required this._logger,
     this._clock = const SystemHostClock(),
+    this.variant = GameVariant.classic,
+    this._geo,
   });
 
   /// Plays with the client of [socket] until the socket ends.
@@ -187,6 +204,20 @@ class LocalGameServer {
       return;
     }
 
+    // A client that does not know Route cannot play in a room of it
+    if (variant == GameVariant.route &&
+        !hello.features.contains(routeFeature)) {
+      session.send(const ProtocolError(ProtocolError.unsupportedProtocol));
+      unawaited(
+        session.close(
+          WebSocketStatus.policyViolation,
+          ProtocolError.unsupportedProtocol,
+        ),
+      );
+
+      return;
+    }
+
     final players = _sessions.where((s) => s.user != null).length;
     if (players >= maxPlayers) {
       // The game of this host is full
@@ -204,7 +235,14 @@ class LocalGameServer {
       lastSeenAt: _clock.now(),
     );
 
-    session.send(Welcome(user));
+    session.send(
+      Welcome(
+        user,
+        features: variant == GameVariant.route
+            ? const [routeFeature]
+            : const [],
+      ),
+    );
   }
 
   void _find(_Session session) {
@@ -225,6 +263,8 @@ class LocalGameServer {
       invited: invited,
       moveTimeSec: moveTimeSec > 0 ? moveTimeSec : defaultMoveTimeSec,
       clock: _clock,
+      variant: variant,
+      geo: _geo,
     ).start();
   }
 
@@ -278,17 +318,31 @@ class _Session {
 
 /// One game: the turn, the words, the move timer
 class _Room {
+  /// How many moves, skipped ones included, each player has in Route
+  static const _movesPerPlayer = 15;
+
   final int id;
 
   /// [_seats] first starts
   final List<_Session> _seats;
   final int moveTimeSec;
   final HostClock _clock;
+  final GameVariant _variant;
+  final GeoIndex? _geo;
 
   final _used = <String>{};
   var _last = '';
   var _turn = 0;
   var _words = 0;
+
+  /// The moves of Route made so far, accepted and skipped
+  var _moves = 0;
+
+  /// The kilometres of each seat in Route
+  final _km = <_Session, int>{};
+
+  /// The point of the last city of Route that the host knows
+  GeoPoint? _lastPoint;
   late final DateTime _startedAt;
   Timer? _timer;
   var _finished = false;
@@ -299,7 +353,11 @@ class _Room {
     required _Session invited,
     required this.moveTimeSec,
     required this._clock,
+    required this._variant,
+    this._geo,
   }) : _seats = [starter, invited];
+
+  bool get _isRoute => _variant == GameVariant.route;
 
   void start() {
     _startedAt = _clock.now();
@@ -318,6 +376,8 @@ class _Room {
             ),
             youStart: index == 0,
             moveTimeSec: moveTimeSec,
+            variant: _variant,
+            movesPerPlayer: _isRoute ? _movesPerPlayer : null,
           ),
         );
     }
@@ -346,8 +406,49 @@ class _Room {
     _words++;
     _turn = 1 - _seats.indexOf(author);
 
-    _sendToBoth(WordResultMsg(author.id, word, WordStatus.accepted));
-    _armTimer();
+    final km = _isRoute ? _legKm(author, word) : null;
+    _sendToBoth(WordResultMsg(author.id, word, WordStatus.accepted, km: km));
+
+    if (!_endRouteIfDone()) _armTimer();
+  }
+
+  /// Counts the kilometres that [word] brings to [author]: the distance from
+  /// the last city that has a point, 0 for the first city and for a city
+  /// without a point
+  int _legKm(_Session author, String word) {
+    final point = _geo?[word];
+    final previous = _lastPoint;
+    final km = point != null && previous != null
+        ? distanceKm(previous, point)
+        : 0;
+
+    if (point != null) _lastPoint = point;
+    _km[author] = (_km[author] ?? 0) + km;
+    _moves++;
+
+    return km;
+  }
+
+  /// Ends the game of Route when every player made their moves; the player
+  /// with fewer kilometres loses, and nobody does when they are equal
+  bool _endRouteIfDone() {
+    if (!_isRoute || _moves < _movesPerPlayer * _seats.length) return false;
+
+    final first = _km[_seats.first] ?? 0;
+    final second = _km[_seats.last] ?? 0;
+    final loser = first == second
+        ? null
+        : (first < second ? _seats.first : _seats.last);
+
+    return _finishRoute(loser);
+  }
+
+  bool _finishRoute(_Session? loser) {
+    if (!_end()) return false;
+
+    _sendToBoth(_gameOver(GameOverReason.routeCompleted, loser));
+
+    return true;
   }
 
   WordStatus _check(_Session author, String word) {
@@ -403,11 +504,13 @@ class _Room {
     return true;
   }
 
-  GameOver _gameOver(GameOverReason reason, _Session loser) => GameOver(
+  /// [loser] is `null` for a draw of Route
+  GameOver _gameOver(GameOverReason reason, _Session? loser) => GameOver(
     reason: reason,
-    loser: loser.id,
+    loser: loser?.id ?? 0,
     words: _words,
     durationSec: _clock.now().difference(_startedAt).inSeconds,
+    km: _isRoute ? {for (final seat in _seats) seat.id: _km[seat] ?? 0} : null,
   );
 
   void _sendToBoth(ServerGameMessage message) {
@@ -420,7 +523,21 @@ class _Room {
     _timer?.cancel();
     _timer = _clock.startTimer(
       Duration(seconds: moveTimeSec),
-      () => finish(GameOverReason.timeout, loser: _seats[_turn]),
+      _isRoute
+          ? _skip
+          : () => finish(GameOverReason.timeout, loser: _seats[_turn]),
     );
+  }
+
+  /// The time of the mover ran out in Route: the move passes on, the letter
+  /// stays
+  void _skip() {
+    if (_finished) return;
+
+    _sendToBoth(SkipMsg(_seats[_turn].id));
+    _moves++;
+    _turn = 1 - _turn;
+
+    if (!_endRouteIfDone()) _armTimer();
   }
 }
