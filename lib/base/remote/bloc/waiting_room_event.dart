@@ -8,12 +8,30 @@ sealed class WaitingRoomEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// Looks for a random opponent
+/// Looks for a random opponent in the games of [variant], or of the variant
+/// the bloc has when none is given
 class FindPressed extends WaitingRoomEvent {
-  const FindPressed();
+  final GameVariant? variant;
+
+  const FindPressed({this.variant});
+
+  @override
+  List<Object?> get props => [variant];
 }
 
-/// Invites [friend] to a game
+/// The player picked the rules of the games to look for or to invite to.
+/// While the player waits in the queue, the search moves to the queue of
+/// [variant]: the timer goes on.
+class VariantPicked extends WaitingRoomEvent {
+  final GameVariant variant;
+
+  const VariantPicked(this.variant);
+
+  @override
+  List<Object?> get props => [variant];
+}
+
+/// Invites [friend] to a game of the variant the bloc has
 class InvitePressed extends WaitingRoomEvent {
   final LpsUser friend;
 

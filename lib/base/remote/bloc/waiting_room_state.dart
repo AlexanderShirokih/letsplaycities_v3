@@ -15,17 +15,36 @@ class Idle extends WaitingRoomState {
 
 /// The connection opens, or the request waits for its first answer
 class Connecting extends WaitingRoomState {
-  const Connecting();
-}
+  /// The rules the request asks for
+  final GameVariant variant;
 
-/// In the queue of random matching since [since]
-class Queued extends WaitingRoomState {
-  final DateTime since;
-
-  const Queued(this.since);
+  const Connecting([this.variant = GameVariant.classic]);
 
   @override
-  List<Object?> get props => [since];
+  List<Object?> get props => [variant];
+}
+
+/// In the queue of random matching since [since], for the games of [variant].
+/// [waiting] are the people who wait in the queues of other variants.
+class Queued extends WaitingRoomState {
+  final DateTime since;
+  final GameVariant variant;
+  final List<protocol.WaitingPlayer> waiting;
+
+  const Queued(
+    this.since, {
+    this.variant = GameVariant.classic,
+    this.waiting = const [],
+  });
+
+  @override
+  List<Object?> get props => [since, variant, waiting];
+}
+
+/// The server of the connection hosts no games of Route, so nothing was
+/// asked of it
+class RouteUnavailable extends WaitingRoomState {
+  const RouteUnavailable();
 }
 
 /// Waits for [target] to answer the invitation

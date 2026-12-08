@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lets_play_cities/base/game/game_mode.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/game_session.dart';
 import 'package:lets_play_cities/base/remote/bloc/waiting_room_bloc.dart';
 import 'package:lets_play_cities/remote/client/api_exception.dart';
@@ -545,4 +546,321 @@ void main() {
       expect(connection.sent, [const protocol.Find()]);
     },
   );
+
+  group('route', () {
+    const classicPlayer = protocol.WaitingPlayer(
+      id: 7,
+      name: 'Дмитрий',
+      variant: GameVariant.classic,
+    );
+
+    WaitingRoomBloc routeBloc({List<String> features = const ['route']}) {
+      connection.serverFeatures = features;
+      bloc = WaitingRoomBloc(
+        RemoteGameClient(connection, isLocal: false),
+        clock: () => _now,
+        variant: GameVariant.route,
+      )..stream.listen(states.add);
+
+      return bloc;
+    }
+
+    Future<void> queue() async {
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+      connection.receive(const protocol.Queued());
+      await pumpEventQueue();
+    }
+
+    test('find asks for the variant of the bloc', () async {
+      routeBloc();
+      await queue();
+
+      expect(connection.sent, [
+        const protocol.Find(variant: GameVariant.route),
+      ]);
+      expect(states, [
+        const Connecting(GameVariant.route),
+        Queued(_now, variant: GameVariant.route),
+      ]);
+    });
+
+    test('find names the variant it is given and the bloc keeps it', () async {
+      bloc.add(const FindPressed(variant: GameVariant.route));
+      connection.serverFeatures = const ['route'];
+      await pumpEventQueue();
+
+      expect(bloc.variant, GameVariant.route);
+      expect(connection.sent, [
+        const protocol.Find(variant: GameVariant.route),
+      ]);
+    });
+
+    test('an invitation goes out in the variant of the bloc', () async {
+      routeBloc();
+
+      bloc.add(InvitePressed(_friend));
+      await pumpEventQueue();
+
+      expect(connection.sent, [
+        const protocol.Invite(2, variant: GameVariant.route),
+      ]);
+    });
+
+    test('waiting shows the players of the other queues', () async {
+      routeBloc();
+      await queue();
+
+      connection.receive(const protocol.Waiting([classicPlayer]));
+      await pumpEventQueue();
+
+      expect(
+        bloc.state,
+        Queued(
+          _now,
+          variant: GameVariant.route,
+          waiting: const [classicPlayer],
+        ),
+      );
+    });
+
+    test('an empty waiting list removes the players', () async {
+      routeBloc();
+      await queue();
+      connection
+        ..receive(const protocol.Waiting([classicPlayer]))
+        ..receive(const protocol.Waiting([]));
+      await pumpEventQueue();
+
+      expect(bloc.state, Queued(_now, variant: GameVariant.route));
+    });
+
+    test('waiting before the queue changes nothing', () async {
+      routeBloc();
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+
+      connection.receive(const protocol.Waiting([classicPlayer]));
+      await pumpEventQueue();
+
+      expect(bloc.state, const Connecting(GameVariant.route));
+    });
+
+    test('a pick in the queue finds again and keeps the timer', () async {
+      routeBloc();
+      await queue();
+      connection.receive(const protocol.Waiting([classicPlayer]));
+      await pumpEventQueue();
+
+      bloc.add(const VariantPicked(GameVariant.classic));
+      await pumpEventQueue();
+      // The server says «queued» again for the new queue
+      connection.receive(const protocol.Queued());
+      await pumpEventQueue();
+
+      expect(bloc.state, Queued(_now));
+      expect(connection.sent, [
+        const protocol.Find(variant: GameVariant.route),
+        const protocol.Find(),
+      ]);
+      expect(states.whereType<Queued>().length, 3);
+    });
+
+    test('a pick keeps the time the search began', () async {
+      var now = _now;
+      connection.serverFeatures = const ['route'];
+      bloc = WaitingRoomBloc(
+        RemoteGameClient(connection, isLocal: false),
+        clock: () => now,
+        variant: GameVariant.route,
+      );
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+      connection.receive(const protocol.Queued());
+      await pumpEventQueue();
+
+      now = _now.add(const Duration(seconds: 40));
+      bloc.add(const VariantPicked(GameVariant.classic));
+      await pumpEventQueue();
+      connection.receive(const protocol.Queued());
+      await pumpEventQueue();
+
+      expect((bloc.state as Queued).since, _now);
+    });
+
+    test('«Играть» finds in the variant of the waiting player', () async {
+      routeBloc();
+      await queue();
+      connection.receive(const protocol.Waiting([classicPlayer]));
+      await pumpEventQueue();
+
+      bloc.add(VariantPicked(classicPlayer.variant));
+      await pumpEventQueue();
+      connection.receive(_match);
+      await pumpEventQueue();
+
+      expect(connection.sent.last, const protocol.Find());
+      expect(states.whereType<Starting>(), hasLength(1));
+    });
+
+    test('invalid_state to the new find is ignored', () async {
+      routeBloc();
+      await queue();
+      bloc.add(const VariantPicked(GameVariant.classic));
+      await pumpEventQueue();
+
+      connection.receive(
+        const protocol.ProtocolError(protocol.ProtocolError.invalidState),
+      );
+      await pumpEventQueue();
+
+      expect(bloc.state, Queued(_now));
+    });
+
+    test('picking the variant it has changes nothing', () async {
+      routeBloc();
+      await queue();
+
+      bloc.add(const VariantPicked(GameVariant.route));
+      await pumpEventQueue();
+
+      expect(connection.sent, hasLength(1));
+    });
+
+    test('a pick while connecting changes the find that follows', () async {
+      final slow = _SlowConnection()..serverFeatures = const ['route'];
+      connection = slow;
+      bloc = WaitingRoomBloc(
+        RemoteGameClient(slow, isLocal: false),
+        clock: () => _now,
+        variant: GameVariant.route,
+      )..stream.listen(states.add);
+
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+      bloc.add(const VariantPicked(GameVariant.classic));
+      await pumpEventQueue();
+      slow.opened.complete();
+      await pumpEventQueue();
+
+      expect(slow.sent, [const protocol.Find()]);
+      expect(bloc.state, const Connecting(GameVariant.classic));
+    });
+
+    test('a server without route is unavailable, nothing is sent', () async {
+      routeBloc(features: const []);
+
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+
+      expect(bloc.state, const RouteUnavailable());
+      expect(bloc.routeUnavailable, isTrue);
+      expect(connection.sent, isEmpty);
+    });
+
+    test('an invitation to a server without route is unavailable', () async {
+      routeBloc(features: const []);
+
+      bloc.add(InvitePressed(_friend));
+      await pumpEventQueue();
+
+      expect(bloc.state, const RouteUnavailable());
+      expect(connection.sent, isEmpty);
+    });
+
+    test('«Играть в классику» finds in the classic queue', () async {
+      routeBloc(features: const []);
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+
+      bloc.add(const FindPressed(variant: GameVariant.classic));
+      await pumpEventQueue();
+
+      expect(connection.sent, [const protocol.Find()]);
+      expect(bloc.state, const Connecting());
+    });
+
+    test(
+      'route cannot be picked once the server is known without it',
+      () async {
+        routeBloc(features: const []);
+        bloc.add(const FindPressed());
+        await pumpEventQueue();
+        bloc.add(const FindPressed(variant: GameVariant.classic));
+        await pumpEventQueue();
+        connection.receive(const protocol.Queued());
+        await pumpEventQueue();
+
+        bloc.add(const VariantPicked(GameVariant.route));
+        await pumpEventQueue();
+
+        expect(bloc.variant, GameVariant.classic);
+        expect(bloc.state, Queued(_now));
+      },
+    );
+
+    test('an accepted invitation needs no route on the server', () async {
+      routeBloc(features: const []);
+
+      bloc.add(const ReplyToInvite(2, true));
+      await pumpEventQueue();
+
+      expect(connection.sent, [const protocol.InviteReply(2, accept: true)]);
+    });
+
+    test('a LAN client is never unavailable', () async {
+      bloc = WaitingRoomBloc(
+        RemoteGameClient(connection, isLocal: true),
+        clock: () => _now,
+        variant: GameVariant.route,
+      )..stream.listen(states.add);
+
+      bloc.add(const FindPressed());
+      await pumpEventQueue();
+
+      expect(connection.sent, [const protocol.Find()]);
+    });
+
+    test('the status outdated finishes the invitation', () async {
+      routeBloc();
+      bloc.add(InvitePressed(_friend));
+      await pumpEventQueue();
+
+      connection.receive(
+        const protocol.InviteStatus(2, protocol.InviteStatusKind.outdated),
+      );
+      await pumpEventQueue();
+
+      expect(
+        bloc.state,
+        InviteFinished(_friend, protocol.InviteStatusKind.outdated),
+      );
+    });
+
+    test('a match of Route builds a game of Route', () async {
+      routeBloc();
+      await queue();
+
+      connection.receive(
+        const protocol.Match(
+          gameId: 5,
+          opponent: protocol.MatchOpponent(
+            id: 2,
+            name: 'Пётр',
+            friendship: Friendship.none,
+          ),
+          youStart: true,
+          moveTimeSec: 30,
+          variant: GameVariant.route,
+          movesPerPlayer: 15,
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        states.whereType<Starting>().single.config.variant,
+        GameVariant.route,
+      );
+    });
+  });
 }

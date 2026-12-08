@@ -299,7 +299,7 @@ class WaitingRoomCard extends StatelessWidget {
     );
 
     final children = switch (state) {
-      Idle() || Starting() || Failed() => [find()],
+      Idle() || Starting() || Failed() || RouteUnavailable() => [find()],
       Connecting() => [
         AppRadar(size: 120, center: avatar),
         title(t.online.connectingToServer),
