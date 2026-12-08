@@ -6,6 +6,7 @@ import 'package:lets_play_cities/base/game/game_config.dart';
 import 'package:lets_play_cities/base/game/game_mode.dart';
 import 'package:lets_play_cities/base/game/management.dart';
 import 'package:lets_play_cities/base/game/player/surrender_exception.dart';
+import 'package:lets_play_cities/base/game_session.dart';
 import 'package:lets_play_cities/base/users.dart';
 import 'package:lets_play_cities/remote/auth.dart';
 import 'package:lets_play_cities/remote/exceptions.dart';
@@ -373,7 +374,17 @@ class RemoteGame {
     if (_opponentWords.isEmpty) {
       _end(finish);
     } else {
-      _deferredEnd ??= finish;
+      if (_deferredEnd != null) return;
+
+      _deferredEnd = finish;
+      // A server that sent a word out of turn must not hold the game forever
+      Timer(GameSession.settleTimeout, () {
+        final end = _deferredEnd;
+        if (end == null) return;
+
+        _deferredEnd = null;
+        _end(end);
+      });
     }
   }
 

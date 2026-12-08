@@ -540,6 +540,30 @@ void main() {
       );
     });
 
+    test('a word nobody takes does not hold the end of the game', () async {
+      final (_, events) = await startGame();
+      connection
+        ..receive(
+          const WordResultMsg(_opponentId, 'москва', WordStatus.accepted),
+        )
+        ..receive(
+          const GameOver(
+            reason: GameOverReason.surrender,
+            loser: _opponentId,
+            words: 2,
+            durationSec: 20,
+          ),
+        );
+      await pumpEventQueue();
+      expect(events.whereType<OnMoveFinished>(), isEmpty);
+
+      await Future<void>.delayed(
+        GameSession.settleTimeout + const Duration(milliseconds: 200),
+      );
+
+      expect(events.whereType<OnMoveFinished>(), hasLength(1));
+    });
+
     test('closing the opponent mid-game leaves, socket stays', () async {
       final (config, _) = await startGame();
 
