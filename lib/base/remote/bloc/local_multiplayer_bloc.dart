@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:lets_play_cities/app_config.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/platform/network_manager.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/remote/account_manager.dart';
@@ -121,7 +122,11 @@ class LocalMultiplayerBloc
       // A cancel meanwhile has closed the server
       if (_createCancelled) return;
 
-      yield LocalMultiplayerStartGame(AppConfig.lan('localhost'), playerName);
+      yield LocalMultiplayerStartGame(
+        AppConfig.lan('localhost'),
+        playerName,
+        hostVariant: _preferences.gameVariant,
+      );
     }
   }
 

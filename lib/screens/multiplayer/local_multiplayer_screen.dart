@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 import 'package:lets_play_cities/app_config.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/platform/device_name.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/base/remote/bloc/local_multiplayer_bloc.dart';
@@ -14,6 +15,7 @@ import 'package:lets_play_cities/remote/game_connection.dart';
 import 'package:lets_play_cities/remote/remote_host.dart';
 import 'package:lets_play_cities/remote/server/server_game_controller.dart';
 import 'package:lets_play_cities/screens/common/design/design.dart';
+import 'package:lets_play_cities/screens/common/variant_badge.dart';
 import 'package:lets_play_cities/screens/multiplayer/lan_scope.dart';
 import 'package:lets_play_cities/screens/online/game_waiting_room_screen.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
@@ -70,8 +72,10 @@ class LocalMultiplayerScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) =>
-                        const GameWaitingRoomScreenStandalone(isLocal: true),
+                    builder: (_) => GameWaitingRoomScreenStandalone(
+                      isLocal: true,
+                      hostVariant: state.hostVariant,
+                    ),
                   ),
                 ).then((_) async {
                   // Closes the game socket of this device first
@@ -149,7 +153,10 @@ class _ActionsView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       children: [
         if (isStarting)
-          _WaitingCard(deviceName: _deviceName())
+          _WaitingCard(
+            deviceName: _deviceName(),
+            variant: GetIt.instance.get<GamePreferences>().gameVariant,
+          )
         else
           _ActionCard(
             color: c.orange,
@@ -306,7 +313,10 @@ class _ActionCard extends StatelessWidget {
 class _WaitingCard extends StatelessWidget {
   final String? deviceName;
 
-  const _WaitingCard({required this.deviceName});
+  /// The rules the host plays
+  final GameVariant variant;
+
+  const _WaitingCard({required this.deviceName, required this.variant});
 
   @override
   Widget build(BuildContext context) {
@@ -331,6 +341,8 @@ class _WaitingCard extends StatelessWidget {
                   height: 1.15,
                 ),
               ),
+              const SizedBox(height: 8),
+              VariantModeLine(variant: variant, color: ink),
               if (deviceName != null) ...[
                 const SizedBox(height: 8),
                 Row(

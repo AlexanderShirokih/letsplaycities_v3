@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/app_config.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/base/remote/bloc/local_multiplayer_bloc.dart';
@@ -64,6 +65,9 @@ class _FakeAccountManager extends Fake implements AccountManager {
 class _FakePreferences extends Fake implements GamePreferences {
   @override
   String lastNativeLogin = '';
+
+  @override
+  GameVariant gameVariant = GameVariant.classic;
 }
 
 RemoteAccount _account(String name) => RemoteAccount(
@@ -136,7 +140,11 @@ void main() {
 
     expect(states, [
       isA<LocalMultiplayerStartingServer>(),
-      LocalMultiplayerStartGame(AppConfig.lan('localhost'), 'Игрок'),
+      LocalMultiplayerStartGame(
+        AppConfig.lan('localhost'),
+        'Игрок',
+        hostVariant: GameVariant.classic,
+      ),
     ]);
     expect(server.calls, ['setUp', 'runGame']);
     expect(logger.errors, isEmpty);

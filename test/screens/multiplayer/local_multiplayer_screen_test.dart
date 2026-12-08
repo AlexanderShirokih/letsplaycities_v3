@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:lets_play_cities/app_config.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/remote/api_repository_factory.dart';
 import 'package:lets_play_cities/remote/auth.dart';
@@ -61,6 +62,9 @@ class _FakePreferences extends Fake implements GamePreferences {
 
   @override
   bool get onlineChatEnabled => true;
+
+  @override
+  GameVariant get gameVariant => GameVariant.classic;
 }
 
 Widget _app() => withTranslations(
@@ -108,6 +112,7 @@ void main() {
 
     expect(find.text('Вас видно рядом'), findsOneWidget);
     expect(find.text('Ждём соперника'), findsOneWidget);
+    expect(find.text('Режим: Классика'), findsOneWidget);
     expect(find.text('Создать игру'), findsNothing);
 
     await tester.tap(find.text('Отменить'));

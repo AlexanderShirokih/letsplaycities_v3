@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/remote/server/routes/routes.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
 
@@ -215,5 +216,24 @@ void main() {
     expect(await built.dispatchRequest(signUp), isNull);
     expect(signUp.response.statusCode, equals(HttpStatus.methodNotAllowed));
     expect(logger.errors, isEmpty);
+  });
+
+  group('ack body', () {
+    test('tells the rules of the host', () {
+      expect(
+        AckServer.ackBody(
+          hostName: 'Pixel',
+          version: '3.3.0',
+          build: 3300,
+          variant: GameVariant.route,
+        ),
+        {
+          'hostName': 'Pixel',
+          'version': '3.3.0',
+          'build': 3300,
+          'variant': 'route',
+        },
+      );
+    });
   });
 }

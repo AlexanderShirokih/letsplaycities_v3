@@ -31,10 +31,18 @@ class LocalMultiplayerStartGame extends LocalMultiplayerState {
   /// The name the player says to the host
   final String playerName;
 
-  const LocalMultiplayerStartGame(this.config, this.playerName);
+  /// The rules of the games when this device hosts them; `null` for a guest,
+  /// who plays the rules of the host
+  final GameVariant? hostVariant;
+
+  const LocalMultiplayerStartGame(
+    this.config,
+    this.playerName, {
+    this.hostVariant,
+  });
 
   @override
-  List<Object> get props => [config, playerName];
+  List<Object?> get props => [config, playerName, hostVariant];
 }
 
 /// Signals that user doesn't connected to the wi-fi network

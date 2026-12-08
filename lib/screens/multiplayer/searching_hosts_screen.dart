@@ -8,6 +8,7 @@ import 'package:lets_play_cities/remote/remote_host.dart';
 import 'package:lets_play_cities/remote/server/probe/network_discovery.dart';
 import 'package:lets_play_cities/screens/common/base_bloc_builder.dart';
 import 'package:lets_play_cities/screens/common/design/design.dart';
+import 'package:lets_play_cities/screens/common/variant_badge.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
 
 /// Screen used to search all game server hosts on local network
@@ -205,6 +206,8 @@ class _HostRow extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              VariantBadge(variant: host.variant),
               const SizedBox(width: 8),
               Transform.flip(
                 flipX: true,

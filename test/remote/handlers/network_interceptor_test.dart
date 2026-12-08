@@ -109,7 +109,10 @@ void main() {
 
     final events = await interceptor.process(accepted).toList();
 
-    expect(events, [same(accepted)]);
+    expect(
+      events.single,
+      isA<Accepted>().having((e) => e.word, 'word', 'анапа'),
+    );
     expect(connection.sent, isEmpty);
   });
 

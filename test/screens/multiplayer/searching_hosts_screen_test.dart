@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/remote/remote_host.dart';
 import 'package:lets_play_cities/remote/server/probe/network_discovery.dart';
 import 'package:lets_play_cities/screens/common/design/design.dart';
@@ -147,5 +148,29 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each host shows the mode it plays', (tester) async {
+    final discovery = _FakeDiscovery();
+
+    await tester.pumpWidget(_app(discovery, (_) {}));
+    await _open(tester);
+
+    discovery.current
+      ..add(_host)
+      ..add(
+        const RemoteHost(
+          address: '192.168.1.30',
+          versionName: '3.3.0',
+          buildNumber: 3300,
+          hostName: 'Galaxy',
+          variant: GameVariant.route,
+        ),
+      );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Классика'), findsOneWidget);
+    expect(find.text('Маршрут'), findsOneWidget);
   });
 }

@@ -20,7 +20,7 @@ abstract class ServerGameController {
 
 class ServerGameControllerImpl implements ServerGameController {
   final ServerConnection _connection;
-  final LocalGameServer Function() _createHost;
+  final FutureOr<LocalGameServer> Function() _createHost;
 
   /// The games of the server started by the last [setUp]
   LocalGameServer? _host;
@@ -30,7 +30,7 @@ class ServerGameControllerImpl implements ServerGameController {
   @override
   Future<void> setUp() async {
     await _host?.close();
-    _host = _createHost();
+    _host = await _createHost();
 
     await _connection.start();
   }

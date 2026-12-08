@@ -11,6 +11,8 @@ import 'package:lets_play_cities/base/achievements/local_achievements.dart';
 import 'package:lets_play_cities/base/dictionary/countrycode_overrides.dart';
 import 'package:lets_play_cities/base/dictionary/impl/country_code_overrides_builder.dart';
 import 'package:lets_play_cities/base/dictionary/impl/dictionary_factory.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
+import 'package:lets_play_cities/base/geo/route_data.dart';
 import 'package:lets_play_cities/base/platform/app_version.dart';
 import 'package:lets_play_cities/base/preferences.dart';
 import 'package:lets_play_cities/base/stt/voice_recognition_service.dart';
@@ -230,18 +232,34 @@ Future<void> injectRootDependencies(AppConfig appConfig) async {
   );
 
   // The LAN host of this device, started by the «По Wi-Fi рядом» screen
-  getIt.registerFactory<ServerGameController>(
-    () => ServerGameControllerImpl(
+  getIt.registerFactory<ServerGameController>(() {
+    final prefs = getIt.get<GamePreferences>();
+    // The rules of the games of the host, as set up: what `/ack` tells
+    var hosted = prefs.gameVariant;
+
+    return ServerGameControllerImpl(
       WebSocketServerConnection(
-        RequestDispatcher.buildRequestDispatcher(getIt.get<ErrorLogger>()),
+        RequestDispatcher.buildRequestDispatcher(
+          getIt.get<ErrorLogger>(),
+          hostVariant: () => hosted,
+        ),
       ),
-      () => LocalGameServer(
-        moveTimeSec: () => getIt.get<GamePreferences>().timeLimit,
-        defaultPlayerName: t.players.player,
-        logger: getIt.get<ErrorLogger>(),
-      ),
-    ),
-  );
+      () async {
+        hosted = prefs.gameVariant;
+
+        return LocalGameServer(
+          moveTimeSec: () => prefs.timeLimit,
+          defaultPlayerName: t.players.player,
+          logger: getIt.get<ErrorLogger>(),
+          variant: hosted,
+          // The host counts the kilometres by the cities of its own pack
+          geo: hosted == GameVariant.route
+              ? (await RouteData.load()).geo
+              : null,
+        );
+      },
+    );
+  });
 
   // Cities list
   getIt.registerFactory<CityRepository>(

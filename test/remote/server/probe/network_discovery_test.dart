@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/remote/server/probe/network_discovery.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
 
@@ -213,6 +214,51 @@ void main() {
       expect(logger.messages, hasLength(1));
       expect(logger.messages.single, contains('192.168.1.12:8988/ack'));
       expect(logger.messages.single, contains('404'));
+    });
+
+    test('Reads the rules of the host; an old host plays classic', () async {
+      final discovery = NetworkDiscoveryImpl(
+        port: 8988,
+        connectionProbe: _FakeProbe({
+          '192.168.1.10',
+          '192.168.1.11',
+          '192.168.1.12',
+        }),
+        errorLogger: _RecordingLogger(),
+        localAddresses: () async => [InternetAddress('192.168.1.5')],
+        httpClient: _FakeHttpClient({
+          '192.168.1.10': () => _FakeResponse(200, [_lpsBody]),
+          '192.168.1.11': () => _FakeResponse(200, [
+            utf8.encode(
+              jsonEncode({
+                'hostName': 'Pixel',
+                'version': '3.3.0',
+                'build': 3300,
+                'variant': 'route',
+              }),
+            ),
+          ]),
+          // A variant that this app does not know
+          '192.168.1.12': () => _FakeResponse(200, [
+            utf8.encode(
+              jsonEncode({
+                'hostName': 'Galaxy',
+                'version': '9',
+                'build': 9,
+                'variant': 'blitz',
+              }),
+            ),
+          ]),
+        }),
+      );
+
+      final hosts = await discovery.scanHosts().toList();
+
+      expect(hosts.map((h) => h.variant), [
+        GameVariant.classic,
+        GameVariant.route,
+        GameVariant.classic,
+      ]);
     });
 
     test('Aborts a request whose response does not arrive in time', () async {

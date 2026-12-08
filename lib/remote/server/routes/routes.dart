@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/base/platform/app_version.dart';
 import 'package:lets_play_cities/base/platform/device_name.dart';
 import 'package:lets_play_cities/remote/server/client_failure_logging.dart';
@@ -52,22 +54,46 @@ class WebSocketRequestHandler implements RequestHandler {
   }
 }
 
-/// Service request used to identify server
+/// Service request used to identify server. It also tells the rules of the
+/// games of the host, in `variant`; an old host does not.
 class AckServer implements RequestHandler {
+  final GameVariant Function() _variant;
+
+  /// [variant] gives the rules the host plays, classic by default
+  AckServer({GameVariant Function()? variant})
+    : _variant = variant ?? (() => GameVariant.classic);
+
   @override
   Future<void> handleRequest(HttpRequest request) async {
     final versionInfo = VersionInfoService.instance;
     final deviceInfo = DeviceNameService.instance.deviceName;
 
     return await (request.response..writeln(
-          jsonEncode({
-            'hostName': deviceInfo,
-            'version': versionInfo.name,
-            'build': versionInfo.build,
-          }),
+          jsonEncode(
+            ackBody(
+              hostName: deviceInfo,
+              version: versionInfo.name,
+              build: versionInfo.build,
+              variant: _variant(),
+            ),
+          ),
         ))
         .close();
   }
+
+  /// The body of the answer
+  @visibleForTesting
+  static Map<String, Object?> ackBody({
+    required String hostName,
+    required String version,
+    required int build,
+    required GameVariant variant,
+  }) => {
+    'hostName': hostName,
+    'version': version,
+    'build': build,
+    'variant': variant.name,
+  };
 }
 
 /// A class used to dispatch requests to appropriate handlers
@@ -84,10 +110,17 @@ abstract class RequestDispatcher {
   /// Create [RequestDispatcher] implementation that binds the routes of the
   /// LAN host, `GET /v1/game` (WebSocket) and `GET /ack`, and reports their
   /// failures to [errorLogger]
-  factory RequestDispatcher.buildRequestDispatcher(ErrorLogger errorLogger) {
+  /// [hostVariant] gives the rules the host plays, which `/ack` tells.
+  factory RequestDispatcher.buildRequestDispatcher(
+    ErrorLogger errorLogger, {
+    GameVariant Function()? hostVariant,
+  }) {
     return RequestDispatcherImpl(errorLogger)
       ..bindRequestHandler(WebSocketRequestHandler(), gameEndpoint)
-      ..bindRequestHandler(AckServer(), Endpoint(HttpMethod.get, '/ack'));
+      ..bindRequestHandler(
+        AckServer(variant: hostVariant),
+        Endpoint(HttpMethod.get, '/ack'),
+      );
   }
 
   /// The game WebSocket of protocol v1

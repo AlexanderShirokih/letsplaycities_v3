@@ -17,9 +17,9 @@ import 'package:lets_play_cities/remote/protocol/game_messages.dart'
     show InviteStatusKind, ProtocolError;
 import 'package:lets_play_cities/screens/common/design/design.dart';
 import 'package:lets_play_cities/screens/common/error_texts.dart';
+import 'package:lets_play_cities/screens/common/variant_badge.dart';
 import 'package:lets_play_cities/screens/game/game_screen.dart';
 import 'package:lets_play_cities/screens/online/common_online_widgets.dart';
-import 'package:lets_play_cities/screens/online/waiting_players_block.dart';
 
 /// Starts the game that a match built
 typedef StartGame = void Function(BuildContext context, GameConfig config);
@@ -98,7 +98,15 @@ class GameWaitingRoomScreenStandalone extends StatelessWidget {
   /// Whether the game connection goes to a LAN host
   final bool isLocal;
 
-  const GameWaitingRoomScreenStandalone({super.key, required this.isLocal});
+  /// The rules this device hosts, shown as «Режим: …»; `null` for a guest or
+  /// outside a LAN game
+  final GameVariant? hostVariant;
+
+  const GameWaitingRoomScreenStandalone({
+    super.key,
+    required this.isLocal,
+    this.hostVariant,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -118,7 +126,11 @@ class GameWaitingRoomScreenStandalone extends StatelessWidget {
             Expanded(
               // A LAN game has nobody to choose: the host waits for the
               // guest and the guest for the host at once.
-              child: GameWaitingRoomScreen(isLocal: isLocal, autoFind: isLocal),
+              child: GameWaitingRoomScreen(
+                isLocal: isLocal,
+                autoFind: isLocal,
+                hostVariant: hostVariant,
+              ),
             ),
           ],
         ),
@@ -139,10 +151,15 @@ class GameWaitingRoomScreen extends StatelessWidget {
   /// Starts the game; by default pushes the game screen
   final StartGame? onStarting;
 
+  /// The rules this device hosts in a LAN game: the screen says so. A guest
+  /// plays the rules of the host, which it learns with the match.
+  final GameVariant? hostVariant;
+
   const GameWaitingRoomScreen({
     super.key,
     required this.isLocal,
     this.autoFind = false,
+    this.hostVariant,
     @visibleForTesting this.onStarting,
   });
 
@@ -170,6 +187,10 @@ class GameWaitingRoomScreen extends StatelessWidget {
                   ? () => Navigator.of(context).maybePop()
                   : null,
             ),
+            if (hostVariant case final variant?) ...[
+              const SizedBox(height: 16),
+              Center(child: VariantModeLine(variant: variant)),
+            ],
             if (isLocal) ...[
               const SizedBox(height: 16),
               Row(

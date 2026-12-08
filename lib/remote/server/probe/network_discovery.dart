@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:lets_play_cities/base/game/game_variant.dart';
 import 'package:lets_play_cities/remote/remote_host.dart';
 import 'package:lets_play_cities/utils/error_logger.dart';
 
@@ -225,6 +226,10 @@ class NetworkDiscoveryImpl extends NetworkDiscovery {
       hostName: data['hostName'] ?? 'Unknown',
       versionName: data['version'] ?? '???',
       buildNumber: data['build'] ?? 0,
+      // Only a host of Route says anything else than classic
+      variant: data['variant'] == GameVariant.route.name
+          ? GameVariant.route
+          : GameVariant.classic,
     );
   }
 
