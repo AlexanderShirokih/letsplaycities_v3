@@ -12,6 +12,8 @@ import 'package:lets_play_cities/base/dictionary/exclusion_messages.dart';
 import 'package:lets_play_cities/base/dictionary/impl/country_list_loader_factory.dart';
 import 'package:lets_play_cities/base/dictionary/impl/dictionary_factory.dart';
 import 'package:lets_play_cities/base/dictionary/impl/exclusions_factory.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack.dart';
+import 'package:lets_play_cities/base/dictionary/pack/dictionary_pack_store.dart';
 import 'package:lets_play_cities/base/game/game_result.dart';
 import 'package:lets_play_cities/base/game/handlers.dart';
 import 'package:lets_play_cities/base/game/player/default_player_names.dart';
@@ -43,7 +45,9 @@ class _GameEventRunFailed extends GameStateEvent {
 }
 
 /// Reads the country code overrides of the pack the next game plays on
-typedef CountryCodeOverridesLoader = Future<CountryCodeOverrides> Function();
+typedef CountryCodeOverridesLoader = Future<CountryCodeOverrides> Function(
+  DictionaryPack pack,
+);
 
 class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
     with SequentialEventMapping<GameStateEvent, GameLifecycleState> {
@@ -176,15 +180,18 @@ class GameBloc extends Bloc<GameStateEvent, GameLifecycleState>
       _prefs,
       _gameConfig.gameMode,
     );
-    final routeData = isRoute ? await RouteData.load() : null;
+    // One pack for the whole game: an update that installs meanwhile does
+    // not mix its files with these
+    final pack = await DictionaryPackStore.selected();
+    final routeData = isRoute ? await RouteData.load(pack: pack) : null;
     final dictionary =
-        routeData?.dictionary ?? await DictionaryFactory().createDictionary();
-    // Read with the dictionary, so both come from the same pack
-    _codeOverrides = await _loadCodeOverrides();
+        routeData?.dictionary ??
+        await DictionaryFactory().createDictionary(pack: pack);
+    _codeOverrides = await _loadCodeOverrides(pack);
     final exclusions = await ExclusionsFactory(
-      CountryListLoaderServiceFactory().createCountryList(),
+      CountryListLoaderServiceFactory().createCountryList(pack: pack),
       _exclusionMessages,
-    ).createExclusions();
+    ).createExclusions(pack: pack);
 
     yield GotDataState(
       DictionaryDecorator(dictionary, _prefs),

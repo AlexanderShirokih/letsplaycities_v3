@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../dictionary.dart';
 import '../dictionary/impl/dictionary_factory.dart';
+import '../dictionary/pack/dictionary_pack.dart';
+import '../dictionary/pack/dictionary_pack_store.dart';
 import 'geo_index.dart';
 import 'world_outline.dart';
 
@@ -25,17 +27,17 @@ class RouteData {
 
   /// Loads the data once per process and pack version, later calls only reset
   /// the dictionary
-  static Future<RouteData> load() async {
+  static Future<RouteData> load({DictionaryPack? pack}) async {
     final cached = _cached;
+    pack ??= await DictionaryPackStore.selected();
 
-    if (cached != null &&
-        cached.version == await DictionaryFactory.latestVersion()) {
+    if (cached != null && cached.version == pack.version) {
       cached.dictionary.reset();
 
       return cached;
     }
 
-    final selected = await DictionaryFactory.loadSelected();
+    final selected = await DictionaryFactory.loadSelected(pack: pack);
     final geo = GeoIndex.parse(selected.geo, selected.names, selected.version);
     final data = RouteData(
       selected.dictionary,

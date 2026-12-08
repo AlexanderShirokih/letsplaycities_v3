@@ -57,10 +57,10 @@ class DictionaryFactory {
   static ByteData _bytesOf(DictionaryPack pack, String name) =>
       ByteData.sublistView(pack.file(name));
 
-  /// Loads the dictionary of the chosen pack. The instance is cached, so the
-  /// pack is parsed once per process and version.
-  Future<DictionaryService> createDictionary() async {
-    final pack = await DictionaryPackStore.selected();
+  /// Loads the dictionary of [pack], the chosen one when it is not given. The
+  /// instance is cached, so the pack is parsed once per process and version.
+  Future<DictionaryService> createDictionary({DictionaryPack? pack}) async {
+    pack ??= await DictionaryPackStore.selected();
     final cached = _cachedDictionary;
 
     if (cached != null && cached.version == pack.version) {
@@ -76,8 +76,8 @@ class DictionaryFactory {
     return DictionaryServiceImpl((_cachedDictionary = dictionary).data);
   }
 
-  /// Loads the dictionary and coordinates of the chosen pack as an instance of
-  /// its own, bypassing the cache. [names] are in the record order of the
+  /// Loads the dictionary and coordinates of [pack], the chosen one when it is
+  /// not given, as an instance of its own, bypassing the cache. [names] are in the record order of the
   /// dictionary file.
   static Future<
     ({
@@ -87,8 +87,8 @@ class DictionaryFactory {
       ByteData geo,
     })
   >
-  loadSelected() async {
-    final pack = await DictionaryPackStore.selected();
+  loadSelected({DictionaryPack? pack}) async {
+    pack ??= await DictionaryPackStore.selected();
     final dict = _DictionaryParser().parseDictionary(
       _bytesOf(pack, DictionaryPack.citiesFile),
       pack.version,

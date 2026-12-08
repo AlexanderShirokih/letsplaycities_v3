@@ -135,7 +135,7 @@ void main() {
         firstPlayer: 'first',
         secondPlayer: 'second',
       ),
-      loadCodeOverrides: () async {
+      loadCodeOverrides: (_) async {
         overridesLoads++;
         return _NoOverrides();
       },

@@ -60,7 +60,8 @@ Future<void> injectRootDependencies(AppConfig appConfig) async {
   // Country code overrides
   // Read for every game, as a pack update changes them
   getIt.registerSingleton<CountryCodeOverridesLoader>(
-    () => CountryCodeOverridesBuilder(Platform.localeName).build(),
+    (pack) =>
+        CountryCodeOverridesBuilder(Platform.localeName).build(pack: pack),
   );
 
   // App version service

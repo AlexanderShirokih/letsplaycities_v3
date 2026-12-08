@@ -22,8 +22,9 @@ class ExclusionsFactory {
 
   ExclusionsFactory(this.countryListLoaderService, this.messages);
 
-  Future<ExclusionsService> createExclusions() async {
-    final pack = await DictionaryPackStore.selected();
+  /// Reads the exclusions of [pack], the chosen one when it is not given
+  Future<ExclusionsService> createExclusions({DictionaryPack? pack}) async {
+    pack ??= await DictionaryPackStore.selected();
     final json = pack.json(DictionaryPack.exclusionsFile);
 
     final countries = await countryListLoaderService.loadCountryList();

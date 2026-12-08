@@ -10,9 +10,9 @@ class CountryCodeOverridesBuilder {
   /// Creates new builder instance with [_currentLocale]
   const CountryCodeOverridesBuilder(this._currentLocale);
 
-  /// Reads `overrides.json` of the chosen dictionary pack
-  Future<CountryCodeOverrides> build() async {
-    final pack = await DictionaryPackStore.selected();
+  /// Reads `overrides.json` of [pack], the chosen one when it is not given
+  Future<CountryCodeOverrides> build({DictionaryPack? pack}) async {
+    pack ??= await DictionaryPackStore.selected();
 
     return CountryCodeOverridesImpl.fromString(
       pack.text(DictionaryPack.overridesFile),
