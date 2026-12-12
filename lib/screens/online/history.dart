@@ -76,7 +76,9 @@ class OnlineHistoryScreen extends StatelessWidget
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
                 title,
-                style: AppText.section.copyWith(color: AppColors.of(context).ink),
+                style: AppText.section.copyWith(
+                  color: AppColors.of(context).ink,
+                ),
               ),
             ),
           _CompactGames(games: data),

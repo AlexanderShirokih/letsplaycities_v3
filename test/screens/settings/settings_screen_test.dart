@@ -77,7 +77,9 @@ void main() {
     expect(prefs.wordsDifficulty, Difficulty.hard);
     expect(
       tester
-          .widget<AppSegmented<Difficulty>>(find.byType(AppSegmented<Difficulty>))
+          .widget<AppSegmented<Difficulty>>(
+            find.byType(AppSegmented<Difficulty>),
+          )
           .selected,
       Difficulty.hard,
     );
@@ -121,7 +123,10 @@ void main() {
     await tester.pump();
 
     expect(prefs.soundEnabled, isFalse);
-    expect(tester.widget<AppSwitch>(find.byType(AppSwitch).at(2)).value, isFalse);
+    expect(
+      tester.widget<AppSwitch>(find.byType(AppSwitch).at(2)).value,
+      isFalse,
+    );
   });
 
   testWidgets('a stored timer outside the list selects no segment', (

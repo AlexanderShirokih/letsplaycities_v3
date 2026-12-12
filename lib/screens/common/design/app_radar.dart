@@ -13,7 +13,8 @@ class AppRadar extends StatefulWidget {
   State<AppRadar> createState() => _AppRadarState();
 }
 
-class _AppRadarState extends State<AppRadar> with SingleTickerProviderStateMixin {
+class _AppRadarState extends State<AppRadar>
+    with SingleTickerProviderStateMixin {
   static const _period = Duration(milliseconds: 2400);
 
   /// Delay between the rings, a third of the period

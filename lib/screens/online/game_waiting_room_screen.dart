@@ -334,19 +334,6 @@ class WaitingRoomCard extends StatelessWidget {
 
     final children = switch (state) {
       Idle() || Starting() || Failed() => [find()],
-      RouteUnavailable(:final retry) => [
-        note(t.route.unavailableOnline),
-        AppButton(
-          label: t.route.playClassic,
-          icon: AppGlyph.search,
-          size: AppButtonSize.large,
-          expand: true,
-          onPressed: () => bloc.add(
-            // The friend that was meant stays the one to play with
-            retry ?? const FindPressed(variant: GameVariant.classic),
-          ),
-        ),
-      ],
       Connecting() => [
         AppRadar(size: 120, center: avatar),
         title(t.online.connectingToServer),

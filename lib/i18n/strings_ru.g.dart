@@ -200,9 +200,6 @@ class Translations$route$ru {
 	/// ru: 'Маршрут онлайн пока недоступен'
 	String get unavailableOnline => 'Маршрут онлайн пока недоступен';
 
-	/// ru: 'Играть в классику'
-	String get playClassic => 'Играть в классику';
-
 	/// ru: 'Ждут игры'
 	String get waitingTitle => 'Ждут игры';
 

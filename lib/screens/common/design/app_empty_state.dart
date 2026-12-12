@@ -110,7 +110,12 @@ class AppTileArt extends StatelessWidget {
   /// Fill of the tile, the surface color by default
   final Color? tileColor;
 
-  const AppTileArt({super.key, required this.glyph, this.badge, this.tileColor});
+  const AppTileArt({
+    super.key,
+    required this.glyph,
+    this.badge,
+    this.tileColor,
+  });
 
   @override
   Widget build(BuildContext context) {

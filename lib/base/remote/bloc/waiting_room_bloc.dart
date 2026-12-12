@@ -252,17 +252,10 @@ class WaitingRoomBloc extends Bloc<WaitingRoomEvent, WaitingRoomState>
 
     if (!_gameClient.isLocal) _routeUnavailable = !_gameClient.serverHasRoute;
 
-    final asksRoute =
-        _variant == GameVariant.route &&
-        (source is FindPressed || source is InvitePressed);
-    if (asksRoute && _routeUnavailable) {
-      // An old server cannot judge a game of Route: ask nothing of it, and
-      // ask for classic from now on
-      _endRequest();
+    // A server without Route plays classic: the switch greys Route out
+    if (_routeUnavailable && _variant == GameVariant.route) {
       _variant = _preferred = GameVariant.classic;
-      yield RouteUnavailable(retry: source is InvitePressed ? source : null);
-
-      return;
+      if (state is Connecting) yield const Connecting();
     }
 
     _listen(request, source);

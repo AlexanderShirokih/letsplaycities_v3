@@ -747,37 +747,26 @@ void main() {
       expect(bloc.state, const Connecting(GameVariant.classic));
     });
 
-    test('a server without route is unavailable, nothing is sent', () async {
+    test('a server without route: the find goes to classic', () async {
       routeBloc(features: const []);
 
       bloc.add(const FindPressed());
       await pumpEventQueue();
 
-      expect(bloc.state, const RouteUnavailable());
+      expect(connection.sent, [const protocol.Find()]);
+      expect(bloc.state, const Connecting());
+      expect(bloc.variant, GameVariant.classic);
       expect(bloc.routeUnavailable, isTrue);
-      expect(connection.sent, isEmpty);
     });
 
-    test('an invitation to a server without route is unavailable', () async {
+    test('a server without route: the friend is invited in classic', () async {
       routeBloc(features: const []);
 
       bloc.add(InvitePressed(_friend));
       await pumpEventQueue();
 
-      expect(bloc.state, RouteUnavailable(retry: InvitePressed(_friend)));
-      expect(connection.sent, isEmpty);
-    });
-
-    test('«Играть в классику» finds in the classic queue', () async {
-      routeBloc(features: const []);
-      bloc.add(const FindPressed());
-      await pumpEventQueue();
-
-      bloc.add(const FindPressed(variant: GameVariant.classic));
-      await pumpEventQueue();
-
-      expect(connection.sent, [const protocol.Find()]);
-      expect(bloc.state, const Connecting());
+      expect(connection.sent, [const protocol.Invite(2)]);
+      expect(bloc.state, Inviting(_friend));
     });
 
     test(
@@ -785,8 +774,6 @@ void main() {
       () async {
         routeBloc(features: const []);
         bloc.add(const FindPressed());
-        await pumpEventQueue();
-        bloc.add(const FindPressed(variant: GameVariant.classic));
         await pumpEventQueue();
         connection.receive(const protocol.Queued());
         await pumpEventQueue();
@@ -796,38 +783,6 @@ void main() {
 
         expect(bloc.variant, GameVariant.classic);
         expect(bloc.state, Queued(_now));
-      },
-    );
-
-    test('after route turned out unavailable the same friend is invited '
-        'in classic', () async {
-      routeBloc(features: const []);
-      bloc.add(InvitePressed(_friend));
-      await pumpEventQueue();
-
-      expect(bloc.state, RouteUnavailable(retry: InvitePressed(_friend)));
-      expect(bloc.variant, GameVariant.classic);
-
-      // What the button of the card does
-      bloc.add(InvitePressed(_friend));
-      await pumpEventQueue();
-
-      expect(connection.sent, [const protocol.Invite(2)]);
-      expect(bloc.state, Inviting(_friend));
-    });
-
-    test(
-      'after route turned out unavailable a find asks for classic',
-      () async {
-        routeBloc(features: const []);
-        bloc.add(const FindPressed());
-        await pumpEventQueue();
-
-        bloc.add(const FindPressed());
-        await pumpEventQueue();
-
-        expect(connection.sent, [const protocol.Find()]);
-        expect(bloc.state, const Connecting());
       },
     );
 

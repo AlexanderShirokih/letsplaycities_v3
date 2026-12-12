@@ -342,7 +342,10 @@ class _NavigationRow extends StatelessWidget {
                 _RowIcon(glyph),
                 const SizedBox(width: 12),
                 _RowLabel(label),
-                const RotatedBox(quarterTurns: 2, child: AppIcon(AppGlyph.back)),
+                const RotatedBox(
+                  quarterTurns: 2,
+                  child: AppIcon(AppGlyph.back),
+                ),
               ],
             ),
           ),

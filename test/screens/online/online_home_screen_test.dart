@@ -872,9 +872,8 @@ void main() {
       prefs().gameVariant = GameVariant.route;
       final connection = await queued(tester, serverHasRoute: false);
 
-      expect(connection.sent, isEmpty);
-      expect(find.text(_t.route.unavailableOnline), findsNWidgets(2));
-      expect(find.text(_t.route.playClassic), findsOneWidget);
+      expect(connection.sent, [const Find()]);
+      expect(find.text(_t.route.unavailableOnline), findsOneWidget);
       // The stored choice stays
       expect(prefs().gameVariant, GameVariant.route);
 
@@ -882,12 +881,7 @@ void main() {
       await tester.tap(find.text(_t.route.variantRoute));
       await settle(tester);
       expect(prefs().gameVariant, GameVariant.route);
-
-      await tester.tap(find.text(_t.route.playClassic));
-      await settle(tester);
-
       expect(connection.sent, [const Find()]);
-      expect(prefs().gameVariant, GameVariant.route);
     });
 
     testWidgets('a server without route: the friend is invited in classic', (
@@ -907,10 +901,6 @@ void main() {
       await settle(tester);
 
       await tester.tap(find.text(_t.online.inviteShort));
-      await settle(tester);
-      expect(connection.sent, isEmpty);
-
-      await tester.tap(find.text(_t.route.playClassic));
       await settle(tester);
 
       expect(connection.sent, [const Invite(2)]);

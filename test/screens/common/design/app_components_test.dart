@@ -42,7 +42,9 @@ void main() {
   });
 
   testWidgets('pressed AppButton sinks by its shadow height', (tester) async {
-    await tester.pumpWidget(_wrap(AppButton(label: 'Играть', onPressed: () {})));
+    await tester.pumpWidget(
+      _wrap(AppButton(label: 'Играть', onPressed: () {})),
+    );
     final top = tester.getTopLeft(find.text('Играть')).dy;
     final gesture = await tester.startGesture(
       tester.getCenter(find.text('Играть')),
@@ -196,7 +198,9 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('AppEmptyState without an action shows no button', (tester) async {
+  testWidgets('AppEmptyState without an action shows no button', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _wrap(const AppEmptyState(art: AppBarsArt(), title: 'Пока пусто')),
     );

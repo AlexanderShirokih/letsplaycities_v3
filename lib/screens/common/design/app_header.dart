@@ -28,7 +28,11 @@ class AppScreenHeader extends StatelessWidget {
         child: Row(
           children: [
             if (onBack != null)
-              AppIconButton(AppGlyph.back, tooltip: t.design.back, onPressed: onBack),
+              AppIconButton(
+                AppGlyph.back,
+                tooltip: t.design.back,
+                onPressed: onBack,
+              ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),

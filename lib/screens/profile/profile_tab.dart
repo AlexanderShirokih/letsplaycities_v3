@@ -502,7 +502,10 @@ class _Metric extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Text(value, style: AppText.section.copyWith(fontSize: 17, color: c.ink)),
+        Text(
+          value,
+          style: AppText.section.copyWith(fontSize: 17, color: c.ink),
+        ),
         const SizedBox(width: 6),
         Flexible(
           child: Text(label, style: AppText.caption.copyWith(color: c.inkSoft)),
@@ -550,7 +553,10 @@ class _NavigationRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(label, style: AppText.body.copyWith(color: c.ink)),
+                  child: Text(
+                    label,
+                    style: AppText.body.copyWith(color: c.ink),
+                  ),
                 ),
                 RotatedBox(
                   quarterTurns: 2,

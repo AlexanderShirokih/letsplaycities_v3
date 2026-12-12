@@ -123,7 +123,10 @@ final _glyphs = <AppGlyph, List<_Shape>>{
     const _Shape('M6 12h12'),
     const _Shape('M12 7.2h.01M12 16.8h.01', width: 3.4),
   ],
-  AppGlyph.phone: [_Shape(_rect(6, 2.5, 12, 19, 3.5)), const _Shape('M11 18h2')],
+  AppGlyph.phone: [
+    _Shape(_rect(6, 2.5, 12, 19, 3.5)),
+    const _Shape('M11 18h2'),
+  ],
   AppGlyph.wifi: [
     // Two arcs and the dot: a third arc next to the dot merges with it
     // into a blot at small sizes
@@ -218,7 +221,9 @@ final _glyphs = <AppGlyph, List<_Shape>>{
   ],
   AppGlyph.back: [const _Shape('M19 12H5.5'), const _Shape('M11 6l-6 6 6 6')],
   AppGlyph.close: [const _Shape('M6 6l12 12M18 6 6 18')],
-  AppGlyph.more: [const _Shape('M5.5 12h.01M12 12h.01M18.5 12h.01', width: 3.2)],
+  AppGlyph.more: [
+    const _Shape('M5.5 12h.01M12 12h.01M18.5 12h.01', width: 3.2),
+  ],
   AppGlyph.check: [const _Shape('M5 12.5l4.5 4.5L19 7.5')],
   AppGlyph.equal: [const _Shape('M5.5 9h13M5.5 15h13', width: 3)],
   AppGlyph.trophy: [
