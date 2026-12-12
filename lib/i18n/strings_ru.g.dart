@@ -215,8 +215,8 @@ class Translations$route$ru {
 	/// ru: 'Ещё {n}'
 	String moreWaiting({required Object n}) => 'Ещё ${n}';
 
-	/// ru: 'Нажмите «Играть», чтобы сыграть в её режиме'
-	String get waitingHint => 'Нажмите «Играть», чтобы сыграть в её режиме';
+	/// ru: 'Нажмите «Играть», чтобы сыграть в режиме соперника'
+	String get waitingHint => 'Нажмите «Играть», чтобы сыграть в режиме соперника';
 
 	/// ru: '{name} зовёт в Маршрут'
 	String invitesYou({required Object name}) => '${name} зовёт в Маршрут';
@@ -259,8 +259,8 @@ class Translations$route$ru {
 	/// ru: 'городов'
 	String get cities => 'городов';
 
-	/// ru: 'Поделиться маршрутом'
-	String get share => 'Поделиться маршрутом';
+	/// ru: 'Поделиться'
+	String get share => 'Поделиться';
 
 	/// ru: 'Не получилось поделиться'
 	String get shareFailed => 'Не получилось поделиться';
